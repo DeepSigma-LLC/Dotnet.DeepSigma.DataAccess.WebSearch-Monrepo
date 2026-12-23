@@ -1,6 +1,5 @@
 using SmartReader;
 using DeepSigma.DataAccess.WebSearch.Abstraction;
-using DeepSigma.DataAccess.WebSearch.Abstraction.Model;
 
 namespace DeepSigma.DataAccess.WebSearch.ContentExtraction.Extractors;
 
@@ -12,11 +11,12 @@ namespace DeepSigma.DataAccess.WebSearch.ContentExtraction.Extractors;
 public sealed class SmartReaderContentExtractor : IContentExtractor
 {
     /// <inheritdoc/>
-    public async Task<ResponseExtractedContent> ExtractContentAsync(ResponseHtmlContent htmlContent, ResponseUrlRetrival urlContent, CancellationToken cancellationToken = default)
+    public async Task<ExtractedContent> ExtractAsync(FetchedPage page, CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(page);
         // NOTE: Reader.ParseArticleAsync (static) does not use the provided HTML string in
         // SmartReader 0.11.0 — use the instance constructor instead.
-        using var reader = new Reader(urlContent.Url, htmlContent.Html);
+        using var reader = new Reader(page.EffectiveUrl.ToString(), page.Html);
         var article = await reader.GetArticleAsync(cancellationToken).ConfigureAwait(false);
 
         var mainText = article.IsReadable
@@ -28,15 +28,14 @@ public sealed class SmartReaderContentExtractor : IContentExtractor
             ? new DateTimeOffset(article.PublicationDate.Value)
             : null;
 
-        return new ResponseExtractedContent(
-            SourceUrlRetrival: urlContent,
-            SourceHtmlContent: htmlContent,
-            MainText: mainText,
-            Title: NullIfWhiteSpace(article.Title),
-            Byline: NullIfWhiteSpace(article.Byline),
-            Language: NullIfWhiteSpace(article.Language),
-            Snippet: NullIfWhiteSpace(article.Excerpt),
-            PublishedAt: publishedAt);
+        return new ExtractedContent(page, mainText)
+        {
+            Title = NullIfWhiteSpace(article.Title),
+            Byline = NullIfWhiteSpace(article.Byline),
+            Language = NullIfWhiteSpace(article.Language),
+            Excerpt = NullIfWhiteSpace(article.Excerpt),
+            PublishedAt = publishedAt,
+        };
     }
 
     private static string? NullIfWhiteSpace(string? value) =>

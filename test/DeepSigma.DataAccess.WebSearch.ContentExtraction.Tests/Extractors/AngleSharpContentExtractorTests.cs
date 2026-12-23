@@ -1,5 +1,5 @@
 using System.Net;
-using DeepSigma.DataAccess.WebSearch.Abstraction.Model;
+using DeepSigma.DataAccess.WebSearch.Abstraction;
 using DeepSigma.DataAccess.WebSearch.ContentExtraction.Extractors;
 using DeepSigma.DataAccess.WebSearch.ContentExtraction.Fetchers;
 using Xunit;
@@ -10,14 +10,8 @@ public sealed class AngleSharpContentExtractorTests
 {
     private const string PageUrl = "https://example.com/page";
 
-    private static ResponseHtmlContent Page(string html) =>
-        new(Html: html,
-            FetchedAt: DateTimeOffset.UtcNow,
-            ContentType: "text/html",
-            StatusCode: HttpStatusCode.OK);
-
-    private static ResponseUrlRetrival UrlInfo() =>
-        new(Url: PageUrl, Title: null, Snippet: null, SearchEngine: "Test", RetrievedAt: DateTimeOffset.UtcNow);
+    private static FetchedPage Page(string html) =>
+        new(new Uri(PageUrl), html, HttpStatusCode.OK, DateTimeOffset.UtcNow) { ContentType = "text/html" };
 
     private readonly AngleSharpContentExtractor _extractor = new();
 
@@ -26,7 +20,7 @@ public sealed class AngleSharpContentExtractorTests
     {
         var html = "<html><head><title>My Article Title</title></head><body><p>Content</p></body></html>";
 
-        var result = await _extractor.ExtractContentAsync(Page(html), UrlInfo(), CancellationToken.None);
+        var result = await _extractor.ExtractAsync(Page(html), TestContext.Current.CancellationToken);
 
         Assert.Equal("My Article Title", result.Title);
     }
@@ -36,7 +30,7 @@ public sealed class AngleSharpContentExtractorTests
     {
         var html = "<html><body><h1>Fallback Heading</h1><p>Content</p></body></html>";
 
-        var result = await _extractor.ExtractContentAsync(Page(html), UrlInfo(), CancellationToken.None);
+        var result = await _extractor.ExtractAsync(Page(html), TestContext.Current.CancellationToken);
 
         Assert.Equal("Fallback Heading", result.Title);
     }
@@ -53,9 +47,9 @@ public sealed class AngleSharpContentExtractorTests
             </html>
             """;
 
-        var result = await _extractor.ExtractContentAsync(Page(html), UrlInfo(), CancellationToken.None);
+        var result = await _extractor.ExtractAsync(Page(html), TestContext.Current.CancellationToken);
 
-        Assert.Equal("A short summary.", result.Snippet);
+        Assert.Equal("A short summary.", result.Excerpt);
     }
 
     [Fact]
@@ -63,7 +57,7 @@ public sealed class AngleSharpContentExtractorTests
     {
         var html = "<html lang=\"en\"><body><p>Hello</p></body></html>";
 
-        var result = await _extractor.ExtractContentAsync(Page(html), UrlInfo(), CancellationToken.None);
+        var result = await _extractor.ExtractAsync(Page(html), TestContext.Current.CancellationToken);
 
         Assert.Equal("en", result.Language);
     }
@@ -78,7 +72,7 @@ public sealed class AngleSharpContentExtractorTests
             </body></html>
             """;
 
-        var result = await _extractor.ExtractContentAsync(Page(html), UrlInfo(), CancellationToken.None);
+        var result = await _extractor.ExtractAsync(Page(html), TestContext.Current.CancellationToken);
 
         Assert.Contains("First paragraph.", result.MainText);
         Assert.Contains("Second paragraph.", result.MainText);
@@ -95,7 +89,7 @@ public sealed class AngleSharpContentExtractorTests
             </body></html>
             """;
 
-        var result = await _extractor.ExtractContentAsync(Page(html), UrlInfo(), CancellationToken.None);
+        var result = await _extractor.ExtractAsync(Page(html), TestContext.Current.CancellationToken);
 
         Assert.Contains("Real article content.", result.MainText);
         Assert.DoesNotContain("Site navigation noise", result.MainText);
@@ -107,7 +101,7 @@ public sealed class AngleSharpContentExtractorTests
     {
         var html = "<html><body><div>No paragraphs here.</div></body></html>";
 
-        var result = await _extractor.ExtractContentAsync(Page(html), UrlInfo(), CancellationToken.None);
+        var result = await _extractor.ExtractAsync(Page(html), TestContext.Current.CancellationToken);
 
         Assert.Equal(string.Empty, result.MainText);
     }
@@ -117,7 +111,7 @@ public sealed class AngleSharpContentExtractorTests
     {
         var html = "<html><body><p>Content</p></body></html>";
 
-        var result = await _extractor.ExtractContentAsync(Page(html), UrlInfo(), CancellationToken.None);
+        var result = await _extractor.ExtractAsync(Page(html), TestContext.Current.CancellationToken);
 
         Assert.Null(result.Byline);
     }
@@ -127,7 +121,7 @@ public sealed class AngleSharpContentExtractorTests
     {
         var html = "<html><body><p>Content</p></body></html>";
 
-        var result = await _extractor.ExtractContentAsync(Page(html), UrlInfo(), CancellationToken.None);
+        var result = await _extractor.ExtractAsync(Page(html), TestContext.Current.CancellationToken);
 
         Assert.Null(result.PublishedAt);
     }
@@ -137,9 +131,9 @@ public sealed class AngleSharpContentExtractorTests
     {
         var html = "<html><body><p>Content</p></body></html>";
 
-        var result = await _extractor.ExtractContentAsync(Page(html), UrlInfo(), CancellationToken.None);
+        var result = await _extractor.ExtractAsync(Page(html), TestContext.Current.CancellationToken);
 
-        Assert.Equal(PageUrl, result.SourceUrlRetrival?.Url);
+        Assert.Equal(PageUrl, result.Url.ToString());
     }
 
     [Fact]
@@ -158,7 +152,7 @@ public sealed class AngleSharpContentExtractorTests
         };
         var extractor = new AngleSharpContentExtractor(options);
 
-        var result = await extractor.ExtractContentAsync(Page(html), UrlInfo(), CancellationToken.None);
+        var result = await extractor.ExtractAsync(Page(html), TestContext.Current.CancellationToken);
 
         Assert.Contains("Real content.", result.MainText);
         Assert.DoesNotContain("Accept cookies", result.MainText);
@@ -177,16 +171,11 @@ public sealed class AngleSharpContentExtractorTests
         var smartReader = new SmartReaderContentExtractor();
         var angleSharp = new AngleSharpContentExtractor();
 
-        var page = new ResponseHtmlContent(
-            Html: nonArticleHtml,
-            FetchedAt: DateTimeOffset.UtcNow,
-            ContentType: "text/html",
-            StatusCode: HttpStatusCode.OK);
-        var urlInfo = UrlInfo();
+        var page = Page(nonArticleHtml);
 
-        var smart = await smartReader.ExtractContentAsync(page, urlInfo, CancellationToken.None);
+        var smart = await smartReader.ExtractAsync(page, TestContext.Current.CancellationToken);
         var result = string.IsNullOrWhiteSpace(smart.MainText)
-            ? await angleSharp.ExtractContentAsync(page, urlInfo, CancellationToken.None)
+            ? await angleSharp.ExtractAsync(page, TestContext.Current.CancellationToken)
             : smart;
 
         Assert.Contains("Product feature one.", result.MainText);

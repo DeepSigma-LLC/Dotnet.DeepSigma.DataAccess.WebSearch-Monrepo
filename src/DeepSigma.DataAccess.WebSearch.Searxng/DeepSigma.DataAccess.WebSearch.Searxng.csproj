@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <Version>3.0.0</Version>
+    <Description>Typed .NET client for the SearXNG metasearch engine's JSON API, plus an IWebSearchProvider adapter so SearXNG can be swapped with other DeepSigma web search providers.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="DeepSigma.DataAccess.Web" />
+    <PackageReference Include="Microsoft.Extensions.Http" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\DeepSigma.DataAccess.WebSearch.Abstraction\DeepSigma.DataAccess.WebSearch.Abstraction.csproj" />
+  </ItemGroup>
+
+</Project>

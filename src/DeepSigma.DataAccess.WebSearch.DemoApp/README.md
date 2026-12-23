@@ -5,7 +5,7 @@ It has one mode per package, so you can watch each piece on its own before runni
 
 | Mode | Package it demonstrates | Needs SearXNG? |
 |---|---|---|
-| `search <query>` | [UrlRetriever](../DeepSigma.DataAccess.WebSearch.UrlRetriever): search results from SearXNG | Yes |
+| `search <query>` | [Searxng](../DeepSigma.DataAccess.WebSearch.Searxng): search results from SearXNG through `IWebSearchProvider` | Yes |
 | `extract <url>` | [ContentExtraction](../DeepSigma.DataAccess.WebSearch.ContentExtraction): fetch one page and extract its article text | No |
 | `pipeline <query>` *(default)* | [Client](../DeepSigma.DataAccess.WebSearch.Client): search → fetch every result in parallel → extract | Yes |
 
@@ -50,7 +50,7 @@ Or from this folder, just `dotnet run -- "open source software"`. Leave out the 
 
 ## Modes
 
-### `search`: UrlRetriever only
+### `search`: a search provider only
 
 ```shell
 dotnet run -- search "open source software"
@@ -58,7 +58,7 @@ dotnet run -- search "open source software"
 
 ```text
 == search: "open source software"
-   UrlRetriever -> SearXNG at http://localhost:8080/
+   IWebSearchProvider 'searxng' -> SearXNG at http://localhost:8080/
 
  1. Open-source software - Wikipedia
     https://en.wikipedia.org/wiki/Open-source_software
@@ -99,7 +99,7 @@ dotnet run -- "open source software"
 
 ```text
 == pipeline: "open source software"
-   Client -> UrlRetriever (SearXNG at http://localhost:8080/) -> ContentExtraction, up to 8 pages in parallel
+   Client -> 'searxng' (SearXNG at http://localhost:8080/) -> ContentExtraction, up to 8 pages in parallel
 
 [1] Open-source software
     URL:       https://en.wikipedia.org/wiki/Open-source_software
@@ -165,7 +165,7 @@ The demo references the packages as projects from this repo. In your own app, in
 
 ```shell
 dotnet add package DeepSigma.DataAccess.WebSearch.Client             # pipeline
-dotnet add package DeepSigma.DataAccess.WebSearch.UrlRetriever       # search
+dotnet add package DeepSigma.DataAccess.WebSearch.Searxng       # search
 dotnet add package DeepSigma.DataAccess.WebSearch.ContentExtraction  # fetch + extract
 ```
 

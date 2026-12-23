@@ -26,7 +26,7 @@ public sealed class WebPageFetcherOptions
 
     /// <summary>
     /// When <c>false</c> (default), responses whose Content-Type is not <c>text/html</c>
-    /// will cause <see cref="HttpWebPageFetcher.FetchContentAsync"/> to throw
+    /// will cause <see cref="HttpWebPageFetcher.FetchAsync"/> to throw
     /// a <see cref="Exceptions.ContentTypeNotAllowedException"/>.
     /// </summary>
     public bool AllowNonHtmlContent { get; set; } = false;

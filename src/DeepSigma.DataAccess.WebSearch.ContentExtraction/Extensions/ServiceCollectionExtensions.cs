@@ -10,7 +10,7 @@ namespace DeepSigma.DataAccess.WebSearch.ContentExtraction.Extensions;
 public static class ServiceCollectionExtensions
 {
     /// <summary>
-    /// Registers <see cref="IHtmlRetriever"/> (HTTP-based with gzip/brotli/deflate decompression)
+    /// Registers <see cref="IPageFetcher"/> (HTTP-based with gzip/brotli/deflate decompression)
     /// and <see cref="IContentExtractor"/> (SmartReader) into the DI container.
     /// </summary>
     /// <param name="services">The service collection to add to.</param>
@@ -23,7 +23,7 @@ public static class ServiceCollectionExtensions
         configureOptions?.Invoke(options);
         services.AddSingleton(options);
 
-        services.AddHttpClient<IHtmlRetriever, HttpWebPageFetcher>((httpClient, sp) =>
+        services.AddHttpClient<IPageFetcher, HttpWebPageFetcher>((httpClient, sp) =>
             new HttpWebPageFetcher(httpClient, sp.GetRequiredService<WebPageFetcherOptions>()))
         .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
         {
@@ -39,7 +39,7 @@ public static class ServiceCollectionExtensions
     }
 
     /// <summary>
-    /// Replaces the <see cref="IHtmlRetriever"/> registration with <see cref="PlaywrightWebPageFetcher"/>
+    /// Replaces the <see cref="IPageFetcher"/> registration with <see cref="PlaywrightWebPageFetcher"/>
     /// for pages that require JavaScript rendering. Shares the <see cref="WebPageFetcherOptions"/>
     /// registered by <see cref="AddWebPageDataExtraction"/>.
     /// <para>
@@ -48,7 +48,7 @@ public static class ServiceCollectionExtensions
     /// </summary>
     public static IServiceCollection AddPlaywrightFetcher(this IServiceCollection services)
     {
-        services.AddSingleton<IHtmlRetriever>(sp =>
+        services.AddSingleton<IPageFetcher>(sp =>
             new PlaywrightWebPageFetcher(
                 sp.GetService<WebPageFetcherOptions>() ?? new WebPageFetcherOptions()));
         return services;

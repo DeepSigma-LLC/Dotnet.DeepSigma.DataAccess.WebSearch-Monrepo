@@ -1,7 +1,7 @@
 using System.Net;
 using Microsoft.Playwright;
 using DeepSigma.DataAccess.WebSearch.Abstraction;
-using DeepSigma.DataAccess.WebSearch.Abstraction.Model;
+using DeepSigma.DataAccess.WebSearch.ContentExtraction.Exceptions;
 
 namespace DeepSigma.DataAccess.WebSearch.ContentExtraction.Fetchers;
 
@@ -13,7 +13,7 @@ namespace DeepSigma.DataAccess.WebSearch.ContentExtraction.Fetchers;
 /// See https://playwright.dev/dotnet/docs/intro for setup instructions.
 /// </para>
 /// </summary>
-public sealed class PlaywrightWebPageFetcher : IHtmlRetriever, IAsyncDisposable
+public sealed class PlaywrightWebPageFetcher : IPageFetcher, IAsyncDisposable
 {
     private readonly WebPageFetcherOptions _options;
     private readonly SemaphoreSlim _initLock = new(1, 1);
@@ -29,8 +29,9 @@ public sealed class PlaywrightWebPageFetcher : IHtmlRetriever, IAsyncDisposable
     }
 
     /// <inheritdoc/>
-    public async Task<ResponseHtmlContent> FetchContentAsync(ResponseUrlRetrival response, CancellationToken cancellationToken = default)
+    public async Task<FetchedPage> FetchAsync(Uri url, CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(url);
         var browser = await EnsureBrowserAsync(cancellationToken).ConfigureAwait(false);
         var page = await browser.NewPageAsync().ConfigureAwait(false);
         try
@@ -38,18 +39,24 @@ public sealed class PlaywrightWebPageFetcher : IHtmlRetriever, IAsyncDisposable
             await page.SetExtraHTTPHeadersAsync(
                 new Dictionary<string, string> { ["User-Agent"] = _options.UserAgent }).ConfigureAwait(false);
 
-            await page.GotoAsync(response.Url, new PageGotoOptions
+            var response = await page.GotoAsync(url.ToString(), new PageGotoOptions
             {
                 WaitUntil = WaitUntilState.NetworkIdle,
                 Timeout = (float)_options.Timeout.TotalMilliseconds
             }).ConfigureAwait(false);
 
+            // GotoAsync returns null only for same-document navigations; treat that as 200.
+            var status = response is null ? HttpStatusCode.OK : (HttpStatusCode)response.Status;
+            if (response is { Ok: false })
+                throw new WebPageFetchHttpException(status, attempts: 1, url.ToString());
+
             var html = await page.ContentAsync().ConfigureAwait(false);
-            return new ResponseHtmlContent(
-                Html: html,
-                FetchedAt: DateTimeOffset.UtcNow,
-                ContentType: "text/html",
-                StatusCode: HttpStatusCode.OK);
+            Uri.TryCreate(page.Url, UriKind.Absolute, out var finalUrl);
+            return new FetchedPage(url, html, status, DateTimeOffset.UtcNow)
+            {
+                ContentType = "text/html",
+                FinalUrl = finalUrl is not null && finalUrl != url ? finalUrl : null,
+            };
         }
         finally
         {

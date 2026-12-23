@@ -1,24 +1,26 @@
 # DeepSigma.DataAccess.WebSearch.Client
 
-A .NET orchestrator that turns a search query into structured page content. Given a query, it retrieves result URLs from a search backend (e.g. [SearXNG](https://docs.searxng.org/)), fetches each page's HTML in parallel, and extracts structured content (title, byline, language, published date, main text).
-
-This package is the glue layer. The actual URL retrieval, HTML fetching, and content extraction are provided by three sibling NuGet packages — swap any of them for a different implementation of the same interface without touching this code.
-
+[![NuGet](https://img.shields.io/nuget/v/DeepSigma.DataAccess.WebSearch.Client)](https://www.nuget.org/packages/DeepSigma.DataAccess.WebSearch.Client)
 [![.NET](https://img.shields.io/badge/.NET-11.0-512BD4)](https://dotnet.microsoft.com)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://github.com/DeepSigma-LLC/Dotnet.DeepSigma.DataAccess.WebSearch-Monrepo/blob/main/LICENSE)
+
+Turns a search query into extracted page content. `WebSearchClient` searches any `IWebSearchProvider`, fetches every
+hit's page in parallel, and extracts title, byline, language, publish date and main text. The package also lets you
+combine providers: `FallbackSearchProvider` (try Brave, then SearXNG when Brave fails) and `MergedSearchProvider`
+(search several at once and merge the results).
 
 ---
 
 ## Table of Contents
 
 - [Getting Started](#getting-started)
-  - [Prerequisites](#prerequisites)
-  - [Installation](#installation)
-  - [Quick Start](#quick-start)
-- [How It Fits Together](#how-it-fits-together)
-- [API Reference](#api-reference)
-- [Error Handling](#error-handling)
-- [Running SearXNG Locally](#running-searxng-locally)
+- [How it fits together](#how-it-fits-together)
+- [Results: `PageResult`](#results-pageresult)
+- [Combining providers](#combining-providers)
+- [Dependency injection](#dependency-injection)
+- [API reference](#api-reference)
+- [Error handling](#error-handling)
+- [Running SearXNG locally](#running-searxng-locally)
 - [License](#license)
 
 ---
@@ -28,208 +30,217 @@ This package is the glue layer. The actual URL retrieval, HTML fetching, and con
 ### Prerequisites
 
 - **.NET 11 SDK**
-- **A SearXNG instance with JSON output enabled.** The quick start uses the default `UrlRetriever` implementation, which queries SearXNG. If you don't have one, clone the repo and run `docker compose up -d` from its root — see [Running SearXNG Locally](#running-searxng-locally).
+- **A search provider.** The quick start uses SearXNG, which needs a running instance with JSON output enabled. If you
+  don't have one, clone the repo and run `docker compose up -d` from its root; see [Running SearXNG locally](#running-searxng-locally).
 
-Just want to see it work? The [demo app](https://github.com/DeepSigma-LLC/Dotnet.DeepSigma.DataAccess.WebSearch-Monrepo/tree/main/src/DeepSigma.DataAccess.WebSearch.DemoApp) runs this whole pipeline from the command line.
+Just want to see it work? The [demo app](https://github.com/DeepSigma-LLC/Dotnet.DeepSigma.DataAccess.WebSearch-Monrepo/tree/main/src/DeepSigma.DataAccess.WebSearch.DemoApp)
+runs this whole pipeline from the command line.
 
 ### Installation
 
 ```shell
 dotnet add package DeepSigma.DataAccess.WebSearch.Client
-dotnet add package DeepSigma.DataAccess.WebSearch.UrlRetriever
+dotnet add package DeepSigma.DataAccess.WebSearch.Searxng
 dotnet add package DeepSigma.DataAccess.WebSearch.ContentExtraction
 ```
 
-`Client` depends only on `Abstraction` (pulled in automatically). `UrlRetriever` and `ContentExtraction` are the default implementations used below — swap either for your own implementation of the same interfaces.
+`Client` depends only on `Abstraction` (pulled in automatically). `Searxng` and `ContentExtraction` are the
+implementations used below; any `IWebSearchProvider`, `IPageFetcher` and `IContentExtractor` work.
 
 ### Quick Start
 
 A complete console app (`Program.cs`):
 
 ```csharp
-using DeepSigma.DataAccess.WebSearch.Abstraction.Model;
+using DeepSigma.DataAccess.WebSearch.Abstraction;
 using DeepSigma.DataAccess.WebSearch.Client;
 using DeepSigma.DataAccess.WebSearch.ContentExtraction.Extensions;
-using DeepSigma.DataAccess.WebSearch.UrlRetriever;
-using DeepSigma.DataAccess.WebSearch.UrlRetriever.Models;
+using DeepSigma.DataAccess.WebSearch.Searxng;
 using Microsoft.Extensions.DependencyInjection;
 
 var services = new ServiceCollection();
+services.AddLogging();   // add a provider (e.g. AddConsole() from Microsoft.Extensions.Logging.Console) to see logs
 
-// WebSearchClient logs through ILogger. Add a provider (e.g. AddConsole() from the
-// Microsoft.Extensions.Logging.Console package) to see the log output.
-services.AddLogging();
-
-// 1. URL retriever: SearXNG (from the UrlRetriever package).
-services.AddSearxngClient(new SearxngOptions
+services.AddSearxng(o =>                       // 1. search provider: IWebSearchProvider "searxng"
 {
-    BaseUri   = new Uri("http://localhost:8080"),
-    Timeout   = TimeSpan.FromSeconds(10),
-    UserAgent = "MyApp/1.0"
+    o.BaseUri = new Uri("http://localhost:8080");
+    o.UserAgent = "MyApp/1.0";
 });
-
-// 2. HTML fetcher + content extractor (from the ContentExtraction package).
-services.AddWebPageDataExtraction();
-
-// 3. The orchestrator.
-services.AddWebSearchClient<SearchRequestOptions>();
+services.AddWebPageDataExtraction();           // 2. IPageFetcher + IContentExtractor
+services.AddWebSearchClient();                 // 3. WebSearchClient
 
 await using var provider = services.BuildServiceProvider();
-var client = provider.GetRequiredService<WebSearchClient<SearchRequestOptions>>();
+var client = provider.GetRequiredService<WebSearchClient>();
 
-// All options are optional; omitted values fall back to the SearXNG instance defaults.
-var searchOptions = new SearchRequestOptions(Language: "en");
-
-List<ResponseExtractedContent>? results =
-    await client.SearchAndExtract("climate change research", searchOptions);
-
-if (results is null)
+try
 {
-    Console.WriteLine("The search step failed — is SearXNG running at http://localhost:8080?");
-    return;
-}
+    WebSearchResponse response = await client.SearchAndExtractAsync(
+        "climate change research", new WebSearchOptions { Language = "en" });
 
-foreach (var r in results)
-{
-    if (r.Error)
+    foreach (PageResult result in response.Pages)
     {
-        Console.WriteLine($"[failed] {r.SourceUrlRetrival.Url}: {string.Join("; ", r.ErrorMessage ?? [])}");
-        continue;
+        Console.WriteLine(result switch
+        {
+            ExtractedPage page => $"{page.Content.Title ?? page.Hit.Title} — {page.Hit.Url}\n{page.Content.MainText[..Math.Min(page.Content.MainText.Length, 300)]}\n",
+            PageFailure failure => $"[failed] {failure.Hit.Url}: {failure.Error.Message}\n",
+            null => "",
+        });
     }
-
-    Console.WriteLine($"{r.Title} — {r.SourceUrlRetrival.Url}");
-    Console.WriteLine(r.MainText[..Math.Min(r.MainText.Length, 300)]);
-    Console.WriteLine();
+}
+catch (WebSearchException ex)
+{
+    Console.WriteLine($"The search failed ({ex.GetType().Name}): {ex.Message}");
 }
 ```
 
-Run it with `dotnet run`. You should see a title, URL and the start of the extracted text for each result (typically about 10). If you get no results, see [Troubleshooting](https://github.com/DeepSigma-LLC/Dotnet.DeepSigma.DataAccess.WebSearch-Monrepo#troubleshooting).
+Run it with `dotnet run`. You should see a title, URL and the start of the extracted text for each result (typically
+about 10). If you get no results, see [Troubleshooting](https://github.com/DeepSigma-LLC/Dotnet.DeepSigma.DataAccess.WebSearch-Monrepo#troubleshooting).
 
 ---
 
-## How It Fits Together
-
-This package ships a single public class, `WebSearchClient<TSearchOptions>`, that orchestrates three external dependencies:
-
-| Dependency | Package | Responsibility |
-|---|---|---|
-| `IUrlRetriever<TSearchOptions>` | `DeepSigma.DataAccess.WebSearch.UrlRetriever` | Sends the query to a search backend and returns result URLs |
-| `IHtmlRetriever` | `DeepSigma.DataAccess.WebSearch.ContentExtraction` | Fetches raw HTML for a given URL |
-| `IContentExtractor` | `DeepSigma.DataAccess.WebSearch.ContentExtraction` | Parses HTML and extracts structured content |
-
-Interfaces and domain models (`ResponseUrlRetrival`, `ResponseHtmlContent`, `ResponseExtractedContent`) live in `DeepSigma.DataAccess.WebSearch.Abstraction`.
+## How it fits together
 
 ```mermaid
 flowchart LR
-    App["Your App"]
-    WSC["WebSearchClient&lt;TSearchOptions&gt;"]
-    UR["IUrlRetriever"]
-    HR["IHtmlRetriever"]
-    CE["IContentExtractor"]
-    Backend["Search Backend<br/>(e.g. SearXNG)"]
-    Web["Target Web Pages"]
-
-    App -->|"SearchAndExtract(query, options)"| WSC
-    WSC -->|"1. Get result URLs"| UR
-    UR -->|"HTTP / JSON"| Backend
-    WSC -->|"2. Fetch HTML (parallel, throttled)"| HR
-    HR -->|"HTTP GET"| Web
-    WSC -->|"3. Extract structured content"| CE
+    App["Your app"] -->|"SearchAndExtractAsync(query, options)"| WSC["WebSearchClient"]
+    WSC -->|"1. search"| P["IWebSearchProvider<br/>(SearXNG, Brave, SerpApi,<br/>Fallback, Merged)"]
+    WSC -->|"2. fetch (parallel, throttled)"| F["IPageFetcher"]
+    WSC -->|"3. extract"| E["IContentExtractor"]
 ```
 
-**Data flow:**
-
-1. Caller invokes `SearchAndExtract(query, options, maxConcurrency, ct)` on `WebSearchClient`.
-2. `IUrlRetriever` queries the search backend and returns a list of URLs.
-3. Each URL is fetched via `IHtmlRetriever` in parallel, throttled by a `SemaphoreSlim` (default: 8 concurrent requests).
-4. Each HTML document is parsed by `IContentExtractor` into a `ResponseExtractedContent`.
-5. Results are aggregated and returned; per-URL failures produce a `ResponseExtractedContent` with `Error = true`.
+1. The provider returns `SearchHit`s in rank order.
+2. Each hit's page is fetched, at most `maxConcurrency` (default 8) at a time.
+3. Each page is extracted. A page that fails becomes a `PageFailure`; the others carry on.
+4. You get a `WebSearchResponse` with the hits and one `PageResult` per hit, in rank order.
 
 ---
 
-## API Reference
+## Results: `PageResult`
 
-### `WebSearchClient<TSearchOptions>`
+`PageResult` is a C# union of two cases:
 
-Generic orchestrator. `TSearchOptions` is the options type understood by the registered `IUrlRetriever<TSearchOptions>` — for the SearXNG retriever it is `SearchRequestOptions`.
+| Case | Contains |
+|---|---|
+| `ExtractedPage(SearchHit Hit, ExtractedContent Content)` | The hit and its extracted content. |
+| `PageFailure(SearchHit Hit, Exception Error)` | The hit and what went wrong (e.g. a `WebPageFetchHttpException` for a 404). |
 
-**Constructor** (resolved via DI):
+A `switch` over a `PageResult` must handle both cases; the compiler checks. `PageResult` also has `Hit` and
+`Succeeded`, and `WebSearchResponse` has `Extracted` and `Failed` for filtering:
 
 ```csharp
-WebSearchClient(
-    IUrlRetriever<TSearchOptions> urlRetriever,
-    IHtmlRetriever                htmlRetriever,
-    IContentExtractor             contentExtractor,
-    ILogger<WebSearchClient<TSearchOptions>> logger)
+foreach (ExtractedPage page in response.Extracted)
+    Index(page.Hit.Url, page.Content.MainText);
+
+foreach (PageFailure failure in response.Failed)
+    logger.LogWarning(failure.Error, "Skipped {Url}", failure.Hit.Url);
 ```
 
-**Method:**
+Want results as they arrive? `SearchAndExtractStreamingAsync` yields each `PageResult` as soon as it's ready
+(completion order; use `result.Hit.Rank` to restore rank order):
 
 ```csharp
-Task<List<ResponseExtractedContent>?> SearchAndExtract(
-    string            query,
-    TSearchOptions    searchOptions,
-    int               maxConcurrency    = 8,
-    CancellationToken cancellationToken = default)
+await foreach (PageResult result in client.SearchAndExtractStreamingAsync("query"))
+    Console.WriteLine($"{result.Hit.Rank}: {(result.Succeeded ? "ok" : "failed")}");
 ```
 
-| Parameter | Description |
-|---|---|
-| `query` | The search query string. |
-| `searchOptions` | Backend-specific options (engines, language, time range, etc.). |
-| `maxConcurrency` | Maximum number of URLs fetched and extracted concurrently. Defaults to 8. |
-| `cancellationToken` | Cancels the whole pipeline. On cancellation, `OperationCanceledException` is rethrown. |
+---
 
-**Return value:**
+## Combining providers
 
-- `List<ResponseExtractedContent>` — one entry per URL that was processed. URLs whose HTML fetch or extraction threw return an entry with `Error = true` and the exception message in `ErrorMessage`.
-- `null` — the URL-retrieval step itself failed (e.g. the search backend was unreachable). Details are logged.
+Both combinations are themselves `IWebSearchProvider`s, so they plug into `WebSearchClient` (or anything else) unchanged.
+Hits always keep the name of the provider that actually produced them.
 
-### `ResponseExtractedContent`
+### `FallbackSearchProvider`: first useful answer
 
-Fields populated on a successful extraction (from the `Abstraction` package):
+Tries providers in order. Moves on when a provider fails with a recoverable error (unavailable, rate limited, quota,
+auth, configuration, bad response) or returns no hits (`FallBackOnEmptyResults`, default `true`). An
+`InvalidSearchRequestException` is **not** retried elsewhere: a bad query fails everywhere. If every provider fails,
+the last error is rethrown.
 
-| Field | Description |
-|---|---|
-| `Title` | Page title. |
-| `Byline` | Author or byline, when available. |
-| `Language` | Detected language of the page. |
-| `PublishedAt` | Published or last-modified date, when available. |
-| `MainText` | Primary textual content of the page. |
-| `Error` | `true` when extraction failed for this URL. |
-| `ErrorMessage` | List of error messages when `Error` is `true`. |
+```csharp
+IWebSearchProvider search = new FallbackSearchProvider([brave, searxng]);
+```
+
+The decision is made by `FallbackSearchProvider.ShouldFallBack(WebSearchException)`, an exhaustive `switch` over the
+closed error hierarchy.
+
+### `MergedSearchProvider`: everything at once
+
+Searches all providers concurrently and interleaves their hits by rank (each provider's #1, then each #2, ...),
+removing duplicate URLs (differences in scheme, `www.`, trailing slash, fragment or case don't count). Hits get a new
+`Rank` for their merged position. Failed providers are skipped as long as one succeeds.
+
+```csharp
+IWebSearchProvider search = new MergedSearchProvider([searxng, brave]);
+```
 
 ---
 
-## Error Handling
+## Dependency injection
 
-`WebSearchClient` is intentionally tolerant — a single bad URL should not abort the whole batch.
+Provider packages register themselves under a service key equal to their name (`AddSearxng()` → `"searxng"`) and as
+the default `IWebSearchProvider` when none is set. These helpers choose the default:
 
-| Failure | Behavior |
+| Method | Effect |
 |---|---|
-| `IUrlRetriever` throws (backend unreachable, bad response, etc.) | The exception is logged and `SearchAndExtract` returns `null`. |
-| `IHtmlRetriever` or `IContentExtractor` throws for a single URL | The exception is logged and a `ResponseExtractedContent` with `Error = true` and the message in `ErrorMessage` is included in the result list. |
-| `OperationCanceledException` at any stage | Logged as a warning and rethrown to the caller. |
+| `AddWebSearchClient()` | Registers `WebSearchClient` (uses the default provider, fetcher and extractor). |
+| `UseWebSearchProvider("searxng")` | Makes the named provider the default, e.g. chosen from configuration. |
+| `AddFallbackSearchProvider("brave", "searxng")` | A fallback chain becomes the default (also keyed `"fallback"`). |
+| `AddMergedSearchProvider("brave", "searxng")` | A merged provider becomes the default (also keyed `"merged"`). |
 
-Exception types and HTTP-level error classification are the responsibility of the underlying `UrlRetriever` and `ContentExtraction` packages — see their READMEs.
+```csharp
+services.AddSearxng(o => o.BaseUri = new Uri("http://localhost:8080"));
+services.UseWebSearchProvider(builder.Configuration["WebSearch:Provider"] ?? "searxng");
+services.AddWebPageDataExtraction();
+services.AddWebSearchClient();
+```
 
 ---
 
-## Running SearXNG Locally
+## API reference
 
-The default SearXNG Docker image ships with JSON format **disabled**, which causes HTTP 403 on API requests. The repo root contains a shared [`docker-compose.yml`](https://github.com/DeepSigma-LLC/Dotnet.DeepSigma.DataAccess.WebSearch-Monrepo/blob/main/docker-compose.yml) and [`searxng/settings.yml`](https://github.com/DeepSigma-LLC/Dotnet.DeepSigma.DataAccess.WebSearch-Monrepo/blob/main/searxng/settings.yml) that start a correctly configured instance. From the repo root:
+### `WebSearchClient(IWebSearchProvider, IPageFetcher, IContentExtractor, ILogger<WebSearchClient>? = null)`
+
+| Member | Description |
+|---|---|
+| `Task<WebSearchResponse> SearchAndExtractAsync(string query, WebSearchOptions? options = null, int maxConcurrency = 8, CancellationToken ct = default)` | Search, then fetch and extract every hit. |
+| `IAsyncEnumerable<PageResult> SearchAndExtractStreamingAsync(...)` | Same, yielding each result as it completes. |
+| `Task<PageResult> ExtractAsync(SearchHit hit, CancellationToken ct = default)` | Fetch and extract one hit. |
+| `IWebSearchProvider Provider` | The provider in use. |
+
+### `WebSearchResponse(string Query, string Provider, IReadOnlyList<SearchHit> Hits, IReadOnlyList<PageResult> Pages)`
+
+Plus `Extracted` (`IEnumerable<ExtractedPage>`) and `Failed` (`IEnumerable<PageFailure>`).
+
+---
+
+## Error handling
+
+| Situation | Behavior |
+|---|---|
+| The search fails | The provider's `WebSearchException` propagates (`ProviderUnavailableException`, `RateLimitedException`, ...). |
+| A page fails to fetch or extract | That hit becomes a `PageFailure`; the other pages continue. |
+| Cancellation | `OperationCanceledException` propagates. |
+| Blank query / `maxConcurrency` ≤ 0 | `ArgumentException` / `ArgumentOutOfRangeException`. |
+
+---
+
+## Running SearXNG locally
+
+The default SearXNG Docker image ships with JSON format **disabled**, which causes HTTP 403 on API requests. The repo
+root contains a shared [`docker-compose.yml`](https://github.com/DeepSigma-LLC/Dotnet.DeepSigma.DataAccess.WebSearch-Monrepo/blob/main/docker-compose.yml)
+and [`searxng/settings.yml`](https://github.com/DeepSigma-LLC/Dotnet.DeepSigma.DataAccess.WebSearch-Monrepo/blob/main/searxng/settings.yml)
+that start a correctly configured instance. From the repo root:
 
 ```shell
 docker compose up -d
 ```
 
-This exposes SearXNG at `http://localhost:8080` with `json` added to `search.formats` and the Bing engine enabled, matching the `BaseUri` in the quick-start example. Public engines sometimes block automated traffic (CAPTCHAs, rate limits); if searches start returning nothing, see [Troubleshooting](https://github.com/DeepSigma-LLC/Dotnet.DeepSigma.DataAccess.WebSearch-Monrepo#troubleshooting).
-
-### SearXNG Running in Docker
+This exposes SearXNG at `http://localhost:8080` with JSON output and the Bing engine enabled, matching the quick start.
+Public engines sometimes block automated traffic (CAPTCHAs, rate limits); if searches start returning nothing, see
+[Troubleshooting](https://github.com/DeepSigma-LLC/Dotnet.DeepSigma.DataAccess.WebSearch-Monrepo#troubleshooting).
 
 ![SearXNG Running in Docker](https://raw.githubusercontent.com/DeepSigma-LLC/Dotnet.DeepSigma.DataAccess.WebSearch-Monrepo/main/docs/images/SearXNG-Running-In-Docker.png)
-
-### SearXNG Browser Instance
 
 ![SearXNG Browser Instance](https://raw.githubusercontent.com/DeepSigma-LLC/Dotnet.DeepSigma.DataAccess.WebSearch-Monrepo/main/docs/images/SearXNG-Browser-Instance.png)
 
@@ -237,8 +248,4 @@ This exposes SearXNG at `http://localhost:8080` with `json` added to `search.for
 
 ## License
 
-MIT — see [LICENSE](https://github.com/DeepSigma-LLC/Dotnet.DeepSigma.DataAccess.WebSearch-Monrepo/blob/main/LICENSE).
-
----
-
-*Built by [DeepSigma LLC](https://github.com/DeepSigma-LLC)*
+MIT. See the [LICENSE](https://github.com/DeepSigma-LLC/Dotnet.DeepSigma.DataAccess.WebSearch-Monrepo/blob/main/LICENSE) file.

@@ -1,6 +1,5 @@
 using System.Net;
 using DeepSigma.DataAccess.WebSearch.Abstraction;
-using DeepSigma.DataAccess.WebSearch.Abstraction.Model;
 using DeepSigma.DataAccess.WebSearch.ContentExtraction.Exceptions;
 
 
@@ -10,7 +9,7 @@ namespace DeepSigma.DataAccess.WebSearch.ContentExtraction.Fetchers;
 /// Fetches web pages using <see cref="HttpClient"/> with automatic decompression,
 /// redirect following, content-type validation, size limiting, and exponential-backoff retries.
 /// </summary>
-public sealed class HttpWebPageFetcher : IHtmlRetriever
+public sealed class HttpWebPageFetcher : IPageFetcher
 {
     private readonly HttpClient _httpClient;
     private readonly WebPageFetcherOptions _options;
@@ -50,8 +49,10 @@ public sealed class HttpWebPageFetcher : IHtmlRetriever
     }
 
     /// <inheritdoc/>
-    public async Task<ResponseHtmlContent> FetchContentAsync(ResponseUrlRetrival responseUrl, CancellationToken cancellationToken = default)
+    public async Task<FetchedPage> FetchAsync(Uri url, CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(url);
+        var urlText = url.ToString();
         int attempt = 0;
         while (true)
         {
@@ -62,7 +63,7 @@ public sealed class HttpWebPageFetcher : IHtmlRetriever
                 cts.CancelAfter(_options.Timeout);
 
                 using var response = await _httpClient.GetAsync(
-                    responseUrl.Url, HttpCompletionOption.ResponseHeadersRead, cts.Token).ConfigureAwait(false);
+                    url, HttpCompletionOption.ResponseHeadersRead, cts.Token).ConfigureAwait(false);
 
                 if (!response.IsSuccessStatusCode)
                 {
@@ -73,7 +74,7 @@ public sealed class HttpWebPageFetcher : IHtmlRetriever
                         await DelayWithJitterAsync(attempt, cancellationToken).ConfigureAwait(false);
                         continue;
                     }
-                    throw new WebPageFetchHttpException(response.StatusCode, attempt, responseUrl.Url);
+                    throw new WebPageFetchHttpException(response.StatusCode, attempt, urlText);
                 }
 
                 var contentType = response.Content.Headers.ContentType?.MediaType;
@@ -81,35 +82,35 @@ public sealed class HttpWebPageFetcher : IHtmlRetriever
                     && contentType != null
                     && !contentType.Contains("text/html", StringComparison.OrdinalIgnoreCase))
                 {
-                    throw new ContentTypeNotAllowedException(contentType, responseUrl.Url);
+                    throw new ContentTypeNotAllowedException(contentType, urlText);
                 }
 
                 var contentLength = response.Content.Headers.ContentLength;
                 if (contentLength.HasValue && contentLength.Value > _options.MaxResponseSizeBytes)
-                    throw new ResponseTooLargeException(contentLength.Value, _options.MaxResponseSizeBytes, responseUrl.Url);
+                    throw new ResponseTooLargeException(contentLength.Value, _options.MaxResponseSizeBytes, urlText);
 
                 var html = await response.Content.ReadAsStringAsync(cts.Token).ConfigureAwait(false);
                 if (html.Length > _options.MaxResponseSizeBytes)
-                    throw new ResponseTooLargeException(html.Length, _options.MaxResponseSizeBytes, responseUrl.Url);
+                    throw new ResponseTooLargeException(html.Length, _options.MaxResponseSizeBytes, urlText);
 
-                var finalUrl = response.RequestMessage?.RequestUri?.ToString() ?? responseUrl.Url;
-                return new ResponseHtmlContent(
-                    Html: html,
-                    FetchedAt: DateTimeOffset.UtcNow,
-                    StatusCode: response.StatusCode,
-                    ContentType: contentType);
+                var finalUrl = response.RequestMessage?.RequestUri;
+                return new FetchedPage(url, html, response.StatusCode, DateTimeOffset.UtcNow)
+                {
+                    ContentType = contentType,
+                    FinalUrl = finalUrl is not null && finalUrl != url ? finalUrl : null,
+                };
             }
             catch (HttpRequestException ex) when (!cancellationToken.IsCancellationRequested)
             {
                 // No HTTP response at all (DNS failure, connection refused, TLS error, ...).
                 if (attempt >= _options.MaxAttempts)
-                    throw new WebPageFetchNetworkException(attempt, responseUrl.Url, ex);
+                    throw new WebPageFetchNetworkException(attempt, urlText, ex);
                 await DelayWithJitterAsync(attempt, cancellationToken).ConfigureAwait(false);
             }
             catch (TaskCanceledException ex) when (!cancellationToken.IsCancellationRequested)
             {
                 if (attempt >= _options.MaxAttempts)
-                    throw new WebPageFetchTimeoutException(attempt, responseUrl.Url, ex);
+                    throw new WebPageFetchTimeoutException(attempt, urlText, ex);
                 await DelayWithJitterAsync(attempt, cancellationToken).ConfigureAwait(false);
             }
         }

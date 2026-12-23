@@ -1,5 +1,5 @@
 using System.Net;
-using DeepSigma.DataAccess.WebSearch.Abstraction.Model;
+using DeepSigma.DataAccess.WebSearch.Abstraction;
 using DeepSigma.DataAccess.WebSearch.ContentExtraction.Extractors;
 using Xunit;
 
@@ -9,14 +9,8 @@ public sealed class SmartReaderContentExtractorTests
 {
 	private const string PageUrl = "https://example.com/article";
 
-	private static ResponseHtmlContent Page(string html) =>
-		new(Html: html,
-			FetchedAt: DateTimeOffset.UtcNow,
-			ContentType: "text/html",
-			StatusCode: HttpStatusCode.OK);
-
-	private static ResponseUrlRetrival UrlInfo() =>
-		new(Url: PageUrl, Title: null, Snippet: null, SearchEngine: "Test", RetrievedAt: DateTimeOffset.UtcNow);
+	private static FetchedPage Page(string html) =>
+        new(new Uri(PageUrl), html, HttpStatusCode.OK, DateTimeOffset.UtcNow) { ContentType = "text/html" };
 
 	private readonly SmartReaderContentExtractor _extractor = new();
 
@@ -117,21 +111,21 @@ public sealed class SmartReaderContentExtractorTests
     [Fact]
     public async Task ExtractAsync_ExtractsTitleFromReadableArticle()
     {
-        var result = await _extractor.ExtractContentAsync(Page(ReadableArticleHtml), UrlInfo(), CancellationToken.None);
+        var result = await _extractor.ExtractAsync(Page(ReadableArticleHtml), TestContext.Current.CancellationToken);
         Assert.Contains("Software Engineering", result.Title);
     }
 
     [Fact]
     public async Task ExtractAsync_ExtractsMainTextFromReadableArticle()
     {
-        var result = await _extractor.ExtractContentAsync(Page(ReadableArticleHtml), UrlInfo(), CancellationToken.None);
+        var result = await _extractor.ExtractAsync(Page(ReadableArticleHtml), TestContext.Current.CancellationToken);
         Assert.Contains("software engineering", result.MainText, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
     public async Task ExtractAsync_DetectsLanguageFromHtmlAttribute()
     {
-        var result = await _extractor.ExtractContentAsync(Page(ReadableArticleHtml), UrlInfo(), CancellationToken.None);
+        var result = await _extractor.ExtractAsync(Page(ReadableArticleHtml), TestContext.Current.CancellationToken);
     }
 
     [Fact]
@@ -139,7 +133,7 @@ public sealed class SmartReaderContentExtractorTests
     {
         const string junkHtml = "<html><body><nav>Menu item 1</nav><nav>Menu item 2</nav></body></html>";
 
-        var result = await _extractor.ExtractContentAsync(Page(junkHtml), UrlInfo(), CancellationToken.None);
+        var result = await _extractor.ExtractAsync(Page(junkHtml), TestContext.Current.CancellationToken);
 
         Assert.Equal(string.Empty, result.MainText);
     }
@@ -147,21 +141,21 @@ public sealed class SmartReaderContentExtractorTests
     [Fact]
     public async Task ExtractAsync_PreservesUrl()
     {
-        var result = await _extractor.ExtractContentAsync(Page(ReadableArticleHtml), UrlInfo(), CancellationToken.None);
+        var result = await _extractor.ExtractAsync(Page(ReadableArticleHtml), TestContext.Current.CancellationToken);
 
-        Assert.Equal(PageUrl, result.SourceUrlRetrival?.Url);
+        Assert.Equal(PageUrl, result.Url.ToString());
     }
 
     [Fact]
     public async Task ExtractAsync_PublishedAtIsNull_WhenNoDateInPage()
     {
-        var result = await _extractor.ExtractContentAsync(Page(ReadableArticleHtml), UrlInfo(), CancellationToken.None);
+        var result = await _extractor.ExtractAsync(Page(ReadableArticleHtml), TestContext.Current.CancellationToken);
     }
 
     [Fact]
     public async Task ExtractAsync_ExtractsPublishedAt_WhenOpenGraphDatePresent()
     {
-        var result = await _extractor.ExtractContentAsync(Page(DatedArticleHtml), UrlInfo(), CancellationToken.None);
+        var result = await _extractor.ExtractAsync(Page(DatedArticleHtml), TestContext.Current.CancellationToken);
 
         Assert.NotNull(result.PublishedAt);
         // Compare UTC date to be timezone-agnostic (SmartReader returns DateTime.Local

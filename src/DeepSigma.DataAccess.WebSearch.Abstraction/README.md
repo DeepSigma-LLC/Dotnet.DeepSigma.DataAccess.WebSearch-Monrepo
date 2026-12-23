@@ -1,475 +1,235 @@
 # DeepSigma.DataAccess.WebSearch.Abstraction
 
 [![NuGet](https://img.shields.io/nuget/v/DeepSigma.DataAccess.WebSearch.Abstraction)](https://www.nuget.org/packages/DeepSigma.DataAccess.WebSearch.Abstraction)
-[![License](https://img.shields.io/github/license/DeepSigma-LLC/Dotnet.DeepSigma.DataAccess.WebSearch-Monrepo)](https://github.com/DeepSigma-LLC/Dotnet.DeepSigma.DataAccess.WebSearch-Monrepo/blob/main/LICENSE)
+[![.NET](https://img.shields.io/badge/.NET-11.0-512BD4)](https://dotnet.microsoft.com)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://github.com/DeepSigma-LLC/Dotnet.DeepSigma.DataAccess.WebSearch-Monrepo/blob/main/LICENSE)
 
-A .NET abstraction library that defines contracts (interfaces) and shared models for web search, HTML retrieval, and content extraction. Build provider-specific implementations against these interfaces to keep your application decoupled from any particular search engine, HTTP client, or content-parsing strategy.
+The shared vocabulary for DeepSigma web search: three small interfaces (search, fetch, extract), the records that flow
+between them, provider-neutral search options, and one error family that every provider uses. Write your code against
+these types and any provider (SearXNG, Brave, SerpApi, ...) can be swapped in without changes. No dependencies.
 
 ---
 
 ## Table of Contents
 
-- [Features](#features)
-- [Installation](#installation)
-- [Quick Start](#quick-start)
-- [API Reference](#api-reference)
-  - [Interfaces](#interfaces)
-    - [IUrlRetriever\<TSearchOptions\>](#iurlretrievertsearchoptions)
-    - [IHtmlRetriever](#ihtmlretriever)
-    - [IContentExtractor](#icontentextractor)
-  - [Models](#models)
-    - [ResponseUrlRetrival](#responseurlretrival)
-    - [ResponseHtmlContent](#responsehtmlcontent)
-    - [ResponseExtractedContent](#responseextractedcontent)
-- [Usage Examples](#usage-examples)
-  - [1. Implementing IUrlRetriever](#1-implementing-iurlretriever)
-  - [2. Implementing IHtmlRetriever](#2-implementing-ihtmlretriever)
-  - [3. Implementing IContentExtractor](#3-implementing-icontentextractor)
-  - [4. End-to-End Pipeline](#4-end-to-end-pipeline)
-  - [5. Dependency Injection Registration](#5-dependency-injection-registration)
+- [Getting Started](#getting-started)
+- [How the pieces fit](#how-the-pieces-fit)
+- [Interfaces](#interfaces)
+- [Models](#models)
+- [Search options](#search-options)
+- [Errors](#errors)
+- [Implementing a provider](#implementing-a-provider)
 - [Requirements](#requirements)
 - [License](#license)
 
 ---
 
-## Features
+## Getting Started
 
-- **`IUrlRetriever<TSearchOptions>`** — Search for URLs by query with optional, strongly-typed search options.
-- **`IHtmlRetriever`** — Fetch raw HTML content from a previously retrieved search result.
-- **`IContentExtractor`** — Extract structured, meaningful content (title, main text, byline, language, etc.) from HTML.
-- **Rich response models** — Immutable `record` types that carry metadata such as status codes, timestamps, relevance scores, thumbnails, and error information.
-- **Cancellation support** — All async methods accept a `CancellationToken` (defaults to `CancellationToken.None`).
-- **Consistent error handling** — Every response model exposes `Error` and `ErrorMessage` fields for uniform error propagation across the pipeline.
-- **Provider-agnostic** — Implement the interfaces with any search engine SDK, HTTP client, or HTML parser.
+**Who this package is for:** application code that wants to depend on interfaces rather than a specific provider,
+and library authors writing a new provider, fetcher or extractor. It needs no running services.
 
----
-
-## Installation
-
-Install from NuGet:
-
-```bash
-dotnet add package DeepSigma.DataAccess.WebSearch.Abstraction
-```
-
-Or via the Package Manager Console:
-
-```powershell
-Install-Package DeepSigma.DataAccess.WebSearch.Abstraction
-```
-
----
-
-## Quick Start
-
-**Who this package is for:** library authors writing their own search, fetch, or extraction provider,
-and application code that wants to depend on interfaces rather than a concrete provider.
-It has no dependencies and needs no running services.
-
-**Want something that works out of the box?** Install the ready-made implementations instead (they pull this package in automatically):
+**Want something that works out of the box?** Install the ready-made implementations; they pull this package in automatically:
 
 | Need | Package |
 |---|---|
-| Search for URLs (SearXNG) | [`DeepSigma.DataAccess.WebSearch.UrlRetriever`](https://www.nuget.org/packages/DeepSigma.DataAccess.WebSearch.UrlRetriever) |
+| Search with SearXNG | [`DeepSigma.DataAccess.WebSearch.Searxng`](https://www.nuget.org/packages/DeepSigma.DataAccess.WebSearch.Searxng) |
 | Fetch HTML and extract article content | [`DeepSigma.DataAccess.WebSearch.ContentExtraction`](https://www.nuget.org/packages/DeepSigma.DataAccess.WebSearch.ContentExtraction) |
-| Search → fetch → extract in one call | [`DeepSigma.DataAccess.WebSearch.Client`](https://www.nuget.org/packages/DeepSigma.DataAccess.WebSearch.Client) |
+| Search → fetch → extract in one call, fallback/merged providers | [`DeepSigma.DataAccess.WebSearch.Client`](https://www.nuget.org/packages/DeepSigma.DataAccess.WebSearch.Client) |
 
-To see all of them working together, run the [demo app](https://github.com/DeepSigma-LLC/Dotnet.DeepSigma.DataAccess.WebSearch-Monrepo/tree/main/src/DeepSigma.DataAccess.WebSearch.DemoApp).
+To see them working together, run the [demo app](https://github.com/DeepSigma-LLC/Dotnet.DeepSigma.DataAccess.WebSearch-Monrepo/tree/main/src/DeepSigma.DataAccess.WebSearch.DemoApp).
 
-**Code against the interfaces.** The three steps chain together: each step's output is the next step's input,
-and the original search result travels with the page all the way to the extracted content.
+```shell
+dotnet add package DeepSigma.DataAccess.WebSearch.Abstraction
+```
+
+**Code against the interfaces.** This works with any provider, fetcher and extractor:
 
 ```csharp
 using DeepSigma.DataAccess.WebSearch.Abstraction;
-using DeepSigma.DataAccess.WebSearch.Abstraction.Model;
 
 public static class FirstResult
 {
-    // Works with any implementations, e.g. SearxngClient, HttpWebPageFetcher and
-    // SmartReaderContentExtractor from the packages above, or your own.
-    public static async Task<ResponseExtractedContent?> GetAsync<TOptions>(
-        IUrlRetriever<TOptions> urlRetriever,
-        IHtmlRetriever htmlRetriever,
-        IContentExtractor contentExtractor,
+    public static async Task<ExtractedContent?> GetAsync(
+        IWebSearchProvider search,
+        IPageFetcher fetcher,
+        IContentExtractor extractor,
         string query,
-        CancellationToken ct = default) where TOptions : class
+        CancellationToken ct = default)
     {
-        // 1. Search for URLs
-        List<ResponseUrlRetrival> urls = await urlRetriever.SearchAsync(query, cancellationToken: ct);
-        if (urls.Count == 0) return null;
+        IReadOnlyList<SearchHit> hits = await search.SearchAsync(query, new WebSearchOptions { Language = "en" }, ct);
+        if (hits.Count == 0) return null;
 
-        // 2. Fetch HTML for the first result
-        ResponseHtmlContent html = await htmlRetriever.FetchContentAsync(urls[0], ct);
-        if (html.Error) return null;
-
-        // 3. Extract readable content (pass the URL record along with the HTML)
-        return await contentExtractor.ExtractContentAsync(html, urls[0], ct);
+        FetchedPage page = await fetcher.FetchAsync(hits[0], ct);   // extension overload: fetches hit.Url
+        return await extractor.ExtractAsync(page, ct);
     }
 }
 ```
 
 ---
 
-## API Reference
+## How the pieces fit
 
-### Interfaces
+```
+query ──► IWebSearchProvider ──► SearchHit[] ──► IPageFetcher ──► FetchedPage ──► IContentExtractor ──► ExtractedContent
+          (SearXNG, Brave, ...)                  (HTTP, browser)                  (SmartReader, ...)
+```
 
-#### `IUrlRetriever<TSearchOptions>`
-
-Retrieves a list of URLs matching a search query.
-
-| Method | Signature |
-|--------|-----------|
-| `SearchAsync` | `Task<List<ResponseUrlRetrival>> SearchAsync(string query, TSearchOptions? searchOption = null, CancellationToken cancellationToken = default)` |
-
-- **`TSearchOptions`** — A class that represents provider-specific search options (e.g., region, safe-search level, result count).
-- **`query`** — The search terms.
-- **Returns** — A list of `ResponseUrlRetrival` records containing the URL, title, snippet, relevance score, and more.
+Searching and extracting are independent: the fetcher takes a URL, and the extractor takes only the fetched page.
+Pairing a hit with its content is the caller's job (the Client package does it for you).
 
 ---
 
-#### `IHtmlRetriever`
+## Interfaces
 
-Fetches raw HTML content from a previously retrieved search result.
-
-| Method | Signature |
-|--------|-----------|
-| `FetchContentAsync` | `Task<ResponseHtmlContent> FetchContentAsync(ResponseUrlRetrival responseUrl, CancellationToken cancellationToken = default)` |
-
-- **`responseUrl`** — A `ResponseUrlRetrival` carrying forward metadata from the search step.
-- **Returns** — A `ResponseHtmlContent` record containing the raw HTML, status code, fetch timestamp, and optional metadata.
+| Interface | Member | Notes |
+|---|---|---|
+| `IWebSearchProvider` | `string Name` | Short lower-case name (`searxng`, `brave`, ...). Recorded on every hit and used as the DI service key. |
+| | `Task<IReadOnlyList<SearchHit>> SearchAsync(string query, WebSearchOptions? options = null, CancellationToken ct = default)` | Hits in rank order; empty when nothing was found. Throws a [`WebSearchException`](#errors) when the search fails. |
+| `IPageFetcher` | `Task<FetchedPage> FetchAsync(Uri url, CancellationToken ct = default)` | Plus extension overloads `FetchAsync(string url)` and `FetchAsync(SearchHit hit)`. Throws when the page can't be fetched. |
+| `IContentExtractor` | `Task<ExtractedContent> ExtractAsync(FetchedPage page, CancellationToken ct = default)` | Nothing readable gives an empty `MainText`, not an exception. |
 
 ---
 
-#### `IContentExtractor`
+## Models
 
-Extracts structured content from HTML.
+All models are immutable `sealed record`s. Required values are constructor parameters; everything else is an
+`init` property that is `null` (or empty) when unknown.
 
-| Method | Signature |
-|--------|-----------|
-| `ExtractContentAsync` | `Task<ResponseExtractedContent> ExtractContentAsync(ResponseHtmlContent htmlContent, ResponseUrlRetrival urlRetrival, CancellationToken cancellationToken = default)` |
+### `SearchHit`
 
-- **`htmlContent`** — A `ResponseHtmlContent` record preserving the full fetch context.
-- **`urlRetrival`** — The `ResponseUrlRetrival` the HTML was fetched from; implementations copy it into `ResponseExtractedContent.SourceUrlRetrival`.
-- **Returns** — A `ResponseExtractedContent` record containing the extracted text, title, metadata, and references back to the source HTML and URL retrieval.
-
----
-
-### Models
-
-#### `ResponseUrlRetrival`
-
-An immutable `record` representing a single search result.
+`new SearchHit(string Url, string? Title, string? Snippet, string Provider)`. `Url` and `Provider` must not be blank.
 
 | Property | Type | Description |
-|----------|------|-------------|
-| `Url` | `string` | The result URL. |
-| `Title` | `string?` | Page title. |
-| `Snippet` | `string?` | Short description / snippet. |
-| `SearchEngine` | `string?` | Source search engine identifier. |
-| `RetrievedAt` | `DateTimeOffset` | When the result was retrieved. |
-| `ParsedUrls` | `IReadOnlyList<string>?` | Additional URLs parsed from the result. |
-| `Engines` | `IReadOnlyList<string>?` | Engines that contributed to this result. |
-| `EngineRelevanceScore` | `double?` | Relevance score. |
-| `Category` | `string?` | Content category. |
-| `PrettyUrl` | `string?` | Human-readable URL. |
-| `Template` | `string?` | Template identifier. |
-| `Thumbnail` | `string?` | Thumbnail image URL. |
-| `ImageUrl` | `string?` | Associated image URL. |
-| `Author` | `string?` | Content author. |
-| `IframeSrc` | `string?` | Iframe source URL. |
-| `PublishedDate` | `DateTimeOffset?` | Content publication date. |
-| `Error` | `bool` | Whether an error occurred. Defaults to `false`. |
-| `ErrorMessage` | `string[]?` | Error details. Defaults to `null`. |
-| `AdditionalData` | `Dictionary<string, object>` | Extension data for custom properties not covered by the typed fields. |
+|---|---|---|
+| `Url`, `Title`, `Snippet`, `Provider` | | From the constructor. |
+| `Rank` | `int?` | 1-based position in the provider's results. Comparable across providers. |
+| `Score` | `double?` | Provider-specific relevance score (e.g. SearXNG). Not comparable across providers. |
+| `Engine` / `Engines` | `string?` / `IReadOnlyList<string>` | The underlying engine(s) behind a meta-search provider, e.g. `bing`. |
+| `PublishedAt` | `DateTimeOffset?` | Publication date reported by the provider. |
+| `RetrievedAt` | `DateTimeOffset` | When the hit was returned (UTC). |
+| `Category`, `DisplayUrl`, `Author`, `ThumbnailUrl`, `ImageUrl`, `EmbedUrl` | `string?` | Optional metadata. |
+| `AdditionalData` | `IReadOnlyDictionary<string, object?>` | Provider-specific extras with no typed property. |
+
+### `FetchedPage`
+
+`new FetchedPage(Uri Url, string Html, HttpStatusCode StatusCode, DateTimeOffset FetchedAt)`, plus `ContentType`,
+`FinalUrl` (after redirects) and the computed `EffectiveUrl` (`FinalUrl ?? Url`).
+
+### `ExtractedContent`
+
+`new ExtractedContent(FetchedPage Page, string MainText)`, plus `Title`, `Excerpt`, `Byline`, `Language`,
+`PublishedAt`, `AdditionalData`, and the computed `Url` (the page's `EffectiveUrl`) and `HasText`.
 
 ---
 
-#### `ResponseHtmlContent`
+## Search options
 
-An immutable `record` representing fetched HTML page content.
+`WebSearchOptions` is the set of options every provider understands. All are optional; unset means "provider default".
+A provider that can't honor an option ignores it (and documents that), it never throws.
 
-| Property | Type | Description |
-|----------|------|-------------|
-| `Html` | `string` | Raw HTML markup. |
-| `FetchedAt` | `DateTimeOffset` | Fetch timestamp (UTC). |
-| `StatusCode` | `HttpStatusCode` | HTTP response status code. |
-| `ContentType` | `string?` | MIME type (e.g., `text/html`). |
-| `Title` | `string?` | Page title. |
-| `Excerpt` | `string?` | Page excerpt. |
-| `Language` | `string?` | Language code (e.g., `en`). |
-| `Error` | `bool` | Whether an error occurred. Defaults to `false`. |
-| `ErrorMessage` | `string[]?` | Error details. Defaults to `null`. |
+| Option | Type | Validation | Meaning |
+|---|---|---|---|
+| `Page` | `int` | ≥ 1 (default 1) | 1-based results page. |
+| `ResultsPerPage` | `int?` | 1–100 | Page size; providers clamp to their own maximum. |
+| `Language` | `string?` | | ISO 639-1, e.g. `en`. |
+| `Country` | `string?` | | ISO 3166-1 alpha-2, e.g. `us`. |
+| `SafeSearch` | `SafeSearch?` | | `Off`, `Moderate`, `Strict`. |
+| `TimeRange` | `TimeRange?` | | `Day`, `Week`, `Month`, `Year`. |
 
----
+Invalid values throw `ArgumentOutOfRangeException` as soon as they are set.
 
-#### `ResponseExtractedContent`
-
-An immutable `record` representing content extracted from HTML.
-
-| Property | Type | Description |
-|----------|------|-------------|
-| `SourceUrlRetrival` | `ResponseUrlRetrival` | **(Required)** The source URL retrieval information associated with the extracted content. |
-| `SourceHtmlContent` | `ResponseHtmlContent` | **(Required)** The source HTML content from which the content was extracted. |
-| `MainText` | `string` | **(Required)** The primary extracted text. |
-| `Title` | `string` | **(Required)** Content title. |
-| `Language` | `string?` | Language code. |
-| `Snippet` | `string?` | Short snippet. |
-| `Byline` | `string?` | Author / byline. |
-| `Summary` | `string?` | Content summary. |
-| `PublishedAt` | `DateTimeOffset?` | Publication date. |
-| `ParsedUrls` | `IReadOnlyList<string>?` | URLs found in the content. |
-| `Category` | `string?` | Content category. |
-| `PrettyUrl` | `string?` | Human-readable URL. |
-| `Template` | `string?` | Template identifier. |
-| `Thumbnail` | `string?` | Thumbnail image URL. |
-| `ImageUrl` | `string?` | Associated image URL. |
-| `Author` | `string?` | Author name. |
-| `Error` | `bool` | Whether an error occurred. Defaults to `false`. |
-| `ErrorMessage` | `string[]?` | Error details. Defaults to `null`. |
-| `AdditionalData` | `Dictionary<string, object>` | Extension data for custom properties not covered by the typed fields. |
+`WebSearchOptions` is an open record. Providers add their own settings by deriving from it, e.g.
+`SearxngSearchOptions : WebSearchOptions` adds `Engines` and `Categories`. Pass a plain `WebSearchOptions` to stay
+provider-agnostic, or the derived type to use provider features. `with` expressions keep the derived type.
 
 ---
 
-## Usage Examples
+## Errors
 
-### 1. Implementing `IUrlRetriever`
+Every provider reports failures with one `closed` exception hierarchy. Because it is closed, a `switch` that handles
+every kind needs no default arm, and the compiler warns if a future version adds a kind you don't handle.
+
+| Exception | Meaning | Retry / fall back? |
+|---|---|---|
+| `ProviderUnavailableException` | Network failure, timeout, HTTP 5xx | Yes, usually transient |
+| `RateLimitedException` | HTTP 429; `RetryAfter` when the provider said | Yes, after waiting |
+| `QuotaExceededException` | Plan or monthly quota used up | Another provider, yes |
+| `AuthenticationFailedException` | Missing or invalid API key | Another provider, yes |
+| `ProviderConfigurationException` | Reachable but misconfigured (e.g. SearXNG with JSON disabled) | Another provider, yes |
+| `ProviderResponseException` | The response couldn't be understood | Another provider, yes |
+| `InvalidSearchRequestException` | The request itself was rejected (bad query/parameters) | No, it fails everywhere |
+
+All derive from `WebSearchException`, which carries `Provider` (the provider's name) and keeps the provider's native
+error as `InnerException`.
 
 ```csharp
-using DeepSigma.DataAccess.WebSearch.Abstraction;
-using DeepSigma.DataAccess.WebSearch.Abstraction.Model;
-
-public class GoogleSearchOptions
+string advice = error switch
 {
-    public string? Region { get; set; }
-    public int MaxResults { get; set; } = 10;
-    public bool SafeSearch { get; set; } = true;
-}
-
-public class GoogleUrlRetriever : IUrlRetriever<GoogleSearchOptions>
-{
-    private readonly HttpClient _httpClient;
-
-    public GoogleUrlRetriever(HttpClient httpClient)
-    {
-        _httpClient = httpClient;
-    }
-
-    public async Task<List<ResponseUrlRetrival>> SearchAsync(
-        string query,
-        GoogleSearchOptions? searchOption = null,
-        CancellationToken cancellationToken = default)
-    {
-        var maxResults = searchOption?.MaxResults ?? 10;
-
-        // Call your search API here...
-        var apiResults = await CallSearchApiAsync(query, maxResults, cancellationToken);
-
-        return apiResults.Select(r => new ResponseUrlRetrival(
-            Url: r.Link,
-            Title: r.Title,
-            Snippet: r.Snippet,
-            SearchEngine: "Google",
-            RetrievedAt: DateTimeOffset.UtcNow
-        )).ToList();
-    }
-
-    private Task<List<ApiResult>> CallSearchApiAsync(string query, int max, CancellationToken ct)
-    {
-        // Your Google Custom Search API logic
-        throw new NotImplementedException();
-    }
-}
+    ProviderUnavailableException => "Provider is down; try again later.",
+    RateLimitedException r => $"Slow down; retry in {r.RetryAfter?.TotalSeconds ?? 60}s.",
+    QuotaExceededException => "Quota used up.",
+    AuthenticationFailedException => "Check the API key.",
+    ProviderConfigurationException => "Fix the provider's configuration.",
+    ProviderResponseException => "Unexpected response.",
+    InvalidSearchRequestException => "Check the query.",
+};   // no default arm needed
 ```
 
 ---
 
-### 2. Implementing `IHtmlRetriever`
+## Implementing a provider
 
 ```csharp
-using System.Net;
 using DeepSigma.DataAccess.WebSearch.Abstraction;
-using DeepSigma.DataAccess.WebSearch.Abstraction.Model;
 
-public class HttpClientHtmlRetriever : IHtmlRetriever
+public sealed record MySearchOptions : WebSearchOptions
 {
-    private readonly HttpClient _httpClient;
+    public string? Region { get; init; }   // a provider-only extra
+}
 
-    public HttpClientHtmlRetriever(HttpClient httpClient)
-    {
-        _httpClient = httpClient;
-    }
+public sealed class MySearchProvider(HttpClient http) : IWebSearchProvider
+{
+    public string Name => "mysearch";
 
-    public async Task<ResponseHtmlContent> FetchContentAsync(
-        ResponseUrlRetrival responseUrl,
-        CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<SearchHit>> SearchAsync(string query, WebSearchOptions? options = null, CancellationToken ct = default)
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(query);
+        var region = (options as MySearchOptions)?.Region;
+
+        HttpResponseMessage response;
         try
         {
-            var response = await _httpClient.GetAsync(responseUrl.Url, cancellationToken);
-            var html = await response.Content.ReadAsStringAsync(cancellationToken);
-
-            return new ResponseHtmlContent(
-                Html: html,
-                FetchedAt: DateTimeOffset.UtcNow,
-                StatusCode: response.StatusCode,
-                ContentType: response.Content.Headers.ContentType?.MediaType
-            );
+            response = await http.GetAsync($"https://api.example.com/search?q={Uri.EscapeDataString(query)}&region={region}", ct);
         }
-        catch (Exception ex)
+        catch (HttpRequestException ex)
         {
-            return new ResponseHtmlContent(
-                Html: string.Empty,
-                FetchedAt: DateTimeOffset.UtcNow,
-                StatusCode: HttpStatusCode.InternalServerError,
-                Error: true,
-                ErrorMessage: [ex.Message]
-            );
-        }
-    }
-}
-```
-
----
-
-### 3. Implementing `IContentExtractor`
-
-```csharp
-using DeepSigma.DataAccess.WebSearch.Abstraction;
-using DeepSigma.DataAccess.WebSearch.Abstraction.Model;
-
-// Requires the SmartReader NuGet package. (For a ready-made implementation,
-// use SmartReaderContentExtractor from DeepSigma.DataAccess.WebSearch.ContentExtraction.)
-public class ReadabilityContentExtractor : IContentExtractor
-{
-    public Task<ResponseExtractedContent> ExtractContentAsync(
-        ResponseHtmlContent htmlContent,
-        ResponseUrlRetrival urlRetrival,
-        CancellationToken cancellationToken = default)
-    {
-        // The URL record from the search step is passed in, so the extractor can
-        // resolve relative links and carry the search metadata forward.
-        var reader = new SmartReader.Reader(urlRetrival.Url, htmlContent.Html);
-        var article = reader.GetArticle();
-
-        var content = new ResponseExtractedContent(
-            SourceUrlRetrival: urlRetrival,
-            SourceHtmlContent: htmlContent,
-            MainText: article.TextContent ?? string.Empty,
-            Title: article.Title ?? string.Empty,
-            Byline: article.Byline,
-            Language: article.Language,
-            PublishedAt: article.PublicationDate
-        );
-
-        return Task.FromResult(content);
-    }
-}
-```
-
----
-
-### 4. End-to-End Pipeline
-
-> **Tip:** you don't have to write this yourself. [`DeepSigma.DataAccess.WebSearch.Client`](https://www.nuget.org/packages/DeepSigma.DataAccess.WebSearch.Client)
-> provides `WebSearchClient<TSearchOptions>`, a ready-made version of this pipeline with parallel,
-> throttled fetching and per-URL error handling. The sketch below shows how the three interfaces compose.
-
-```csharp
-public class WebSearchPipeline
-{
-    private readonly IUrlRetriever<GoogleSearchOptions> _urlRetriever;
-    private readonly IHtmlRetriever _htmlRetriever;
-    private readonly IContentExtractor _contentExtractor;
-
-    public WebSearchPipeline(
-        IUrlRetriever<GoogleSearchOptions> urlRetriever,
-        IHtmlRetriever htmlRetriever,
-        IContentExtractor contentExtractor)
-    {
-        _urlRetriever = urlRetriever;
-        _htmlRetriever = htmlRetriever;
-        _contentExtractor = contentExtractor;
-    }
-
-    public async Task<List<ResponseExtractedContent>> SearchAndExtractAsync(
-        string query,
-        CancellationToken cancellationToken = default)
-    {
-        // Step 1: Search
-        var urls = await _urlRetriever.SearchAsync(query, cancellationToken: cancellationToken);
-
-        var results = new List<ResponseExtractedContent>();
-
-        foreach (var url in urls)
-        {
-            // Step 2: Fetch HTML
-            var html = await _htmlRetriever.FetchContentAsync(url, cancellationToken);
-
-            if (html.Error)
-            {
-                results.Add(new ResponseExtractedContent(
-                    SourceUrlRetrival: url,
-                    SourceHtmlContent: html,
-                    MainText: string.Empty,
-                    Title: url.Title ?? string.Empty,
-                    Error: true,
-                    ErrorMessage: html.ErrorMessage
-                ));
-                continue;
-            }
-
-            // Step 3: Extract content
-            var content = await _contentExtractor.ExtractContentAsync(html, url, cancellationToken);
-            results.Add(content);
+            throw new ProviderUnavailableException(Name, "Could not reach mysearch.", ex);
         }
 
-        return results;
+        if ((int)response.StatusCode == 429)
+            throw new RateLimitedException(Name, "mysearch is rate limiting.", response.Headers.RetryAfter?.Delta);
+        if (!response.IsSuccessStatusCode)
+            throw new ProviderUnavailableException(Name, $"mysearch failed with HTTP {(int)response.StatusCode}.");
+
+        // ... parse the body, then map each result:
+        return [new SearchHit("https://example.com", "Example", "A snippet", Name) { Rank = 1 }];
     }
 }
 ```
 
----
-
-### 5. Dependency Injection Registration
-
-```csharp
-using Microsoft.Extensions.DependencyInjection;
-
-var services = new ServiceCollection();
-
-// Register your implementations. Classes that take an HttpClient are registered as
-// typed clients (requires Microsoft.Extensions.Http) so IHttpClientFactory supplies it.
-services.AddHttpClient<IUrlRetriever<GoogleSearchOptions>, GoogleUrlRetriever>();
-services.AddHttpClient<IHtmlRetriever, HttpClientHtmlRetriever>();
-services.AddSingleton<IContentExtractor, ReadabilityContentExtractor>();
-
-// Register the pipeline
-services.AddTransient<WebSearchPipeline>();
-
-var provider = services.BuildServiceProvider();
-
-// Resolve and use
-var pipeline = provider.GetRequiredService<WebSearchPipeline>();
-var results = await pipeline.SearchAndExtractAsync("C# web scraping best practices");
-
-foreach (var result in results)
-{
-    Console.WriteLine($"## {result.Title}");
-    Console.WriteLine(result.MainText[..Math.Min(200, result.MainText.Length)] + "...");
-    Console.WriteLine();
-}
-```
+Guidelines: map every shared option you can; read extras from your derived options; throw only `WebSearchException`
+subtypes (plus `ArgumentException` for a blank query); set `Rank` on every hit.
 
 ---
 
 ## Requirements
 
 - **.NET 11** or later
-- No external dependencies — this is a pure abstraction library
+- No package dependencies
 
 ---
 
 ## License
 
-This project is maintained by [DeepSigma LLC](https://github.com/DeepSigma-LLC). See the [LICENSE](https://github.com/DeepSigma-LLC/Dotnet.DeepSigma.DataAccess.WebSearch-Monrepo/blob/main/LICENSE) file for details.
+MIT. See the [LICENSE](https://github.com/DeepSigma-LLC/Dotnet.DeepSigma.DataAccess.WebSearch-Monrepo/blob/main/LICENSE) file.

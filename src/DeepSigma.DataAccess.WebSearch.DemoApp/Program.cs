@@ -1,7 +1,7 @@
 ﻿// DeepSigma.DataAccess.WebSearch demo.
 //
 // Shows each package on its own and all of them together:
-//   search   <query>  -> UrlRetriever only        (SearXNG search results)
+//   search   <query>  -> a search provider only   (SearXNG via IWebSearchProvider)
 //   extract  <url>    -> ContentExtraction only   (fetch + extract one page, no SearXNG needed)
 //   pipeline <query>  -> Client                   (search -> fetch -> extract; the default)
 //
@@ -10,13 +10,10 @@
 using System.Diagnostics;
 using System.Text.RegularExpressions;
 using DeepSigma.DataAccess.WebSearch.Abstraction;
-using DeepSigma.DataAccess.WebSearch.Abstraction.Model;
 using DeepSigma.DataAccess.WebSearch.Client;
 using DeepSigma.DataAccess.WebSearch.ContentExtraction.Exceptions;
 using DeepSigma.DataAccess.WebSearch.ContentExtraction.Extensions;
-using DeepSigma.DataAccess.WebSearch.UrlRetriever;
-using DeepSigma.DataAccess.WebSearch.UrlRetriever.Exceptions;
-using DeepSigma.DataAccess.WebSearch.UrlRetriever.Models;
+using DeepSigma.DataAccess.WebSearch.Searxng;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -79,21 +76,24 @@ IConfiguration config = new ConfigurationBuilder()
     .Build();
 
 var searxngOptions = new SearxngOptions();
-config.GetSection("SearXNG").Bind(searxngOptions);
-if (searxngOverride is not null)
+try
 {
-    if (!Uri.TryCreate(searxngOverride, UriKind.Absolute, out var overrideUri))
-    {
-        PrintError($"'{searxngOverride}' is not a valid absolute URL.");
-        return 2;
-    }
-    searxngOptions.BaseUri = overrideUri;
+    config.GetSection("SearXNG").Bind(searxngOptions);
+    if (searxngOverride is not null)
+        searxngOptions.BaseUri = Uri.TryCreate(searxngOverride, UriKind.Absolute, out var overrideUri)
+            ? overrideUri
+            : throw new ArgumentException($"'{searxngOverride}' is not a valid absolute URL.");
+}
+catch (ArgumentException ex)   // SearxngOptions rejects invalid values as they are set
+{
+    PrintError($"Invalid SearXNG setting: {ex.Message}");
+    return 2;
 }
 searxngOptions.BaseUri ??= new Uri("http://localhost:8080");
 searxngOptions.UserAgent ??= "DeepSigma.WebSearch.DemoApp/1.0";
 
-string language = config["Search:Language"] ?? "en";
-int maxConcurrency = config.GetValue("Search:MaxConcurrency", 8);
+var searchOptions = new WebSearchOptions { Language = config["Search:Language"] ?? "en" };
+int maxConcurrency = config.GetValue("Search:MaxConcurrency", WebSearchClient.DefaultMaxConcurrency);
 
 // ---------------------------------------------------------------------------
 // 3. Services: one registration call per package
@@ -103,9 +103,9 @@ services.AddLogging(b => b
     .AddSimpleConsole(o => o.SingleLine = true)
     .SetMinimumLevel(verbose ? LogLevel.Information : LogLevel.None));
 
-services.AddSearxngClient(searxngOptions);                                          // UrlRetriever
-services.AddWebPageDataExtraction(o => o.UserAgent = searxngOptions.UserAgent!);    // ContentExtraction
-services.AddWebSearchClient<SearchRequestOptions>();                                // Client
+services.AddSearxng(searxngOptions);                                                 // Searxng: IWebSearchProvider "searxng"
+services.AddWebPageDataExtraction(o => o.UserAgent = searxngOptions.UserAgent!);    // ContentExtraction: IPageFetcher + IContentExtractor
+services.AddWebSearchClient();                                                      // Client: WebSearchClient
 
 await using var provider = services.BuildServiceProvider();
 
@@ -125,6 +125,11 @@ try
         _ => await RunPipelineAsync(input),
     };
 }
+catch (WebSearchException ex)
+{
+    PrintSearchError(ex);
+    return 1;
+}
 catch (OperationCanceledException) when (ct.IsCancellationRequested)
 {
     Console.WriteLine("Cancelled.");
@@ -132,43 +137,32 @@ catch (OperationCanceledException) when (ct.IsCancellationRequested)
 }
 
 // ===========================================================================
-// Mode: search  (UrlRetriever package only)
+// Mode: search  (a search provider on its own)
 // ===========================================================================
 async Task<int> RunSearchAsync(string query)
 {
-    PrintHeader($"search: \"{query}\"", $"UrlRetriever -> SearXNG at {searxngOptions.BaseUri}");
+    var search = provider.GetRequiredService<IWebSearchProvider>();
+    PrintHeader($"search: \"{query}\"", $"IWebSearchProvider '{search.Name}' -> SearXNG at {searxngOptions.BaseUri}");
 
-    var retriever = provider.GetRequiredService<IUrlRetriever<SearchRequestOptions>>();
-    try
+    IReadOnlyList<SearchHit> hits = await search.SearchAsync(query, searchOptions, ct);
+    if (hits.Count == 0)
     {
-        List<ResponseUrlRetrival> results =
-            await retriever.SearchAsync(query, new SearchRequestOptions(Language: language), ct);
-
-        if (results.Count == 0)
-        {
-            PrintNoResultsHint();
-            return 1;
-        }
-
-        for (int i = 0; i < results.Count; i++)
-        {
-            var r = results[i];
-            Console.WriteLine($"{i + 1,2}. {r.Title ?? "(no title)"}");
-            Console.WriteLine($"    {r.Url}");
-            Console.WriteLine($"    engine: {r.SearchEngine}   score: {r.EngineRelevanceScore:0.00}");
-            if (!string.IsNullOrWhiteSpace(r.Snippet))
-                Console.WriteLine($"    {Truncate(r.Snippet, 160)}");
-            Console.WriteLine();
-        }
-
-        Console.WriteLine($"{results.Count} results.");
-        return 0;
-    }
-    catch (SearxngException ex)
-    {
-        PrintSearxngError(ex);
+        PrintNoResultsHint();
         return 1;
     }
+
+    foreach (var hit in hits)
+    {
+        Console.WriteLine($"{hit.Rank,2}. {hit.Title ?? "(no title)"}");
+        Console.WriteLine($"    {hit.Url}");
+        Console.WriteLine($"    engine: {hit.Engine}   score: {hit.Score:0.00}");
+        if (!string.IsNullOrWhiteSpace(hit.Snippet))
+            Console.WriteLine($"    {Truncate(hit.Snippet, 160)}");
+        Console.WriteLine();
+    }
+
+    Console.WriteLine($"{hits.Count} results.");
+    return 0;
 }
 
 // ===========================================================================
@@ -184,23 +178,18 @@ async Task<int> RunExtractAsync(string url)
 
     PrintHeader($"extract: {url}", "ContentExtraction -> HttpWebPageFetcher + SmartReaderContentExtractor");
 
-    var fetcher = provider.GetRequiredService<IHtmlRetriever>();
+    var fetcher = provider.GetRequiredService<IPageFetcher>();
     var extractor = provider.GetRequiredService<IContentExtractor>();
-
-    // Wrap the URL in the same record a search would return.
-    var urlInfo = new ResponseUrlRetrival(
-        Url: uri.ToString(), Title: null, Snippet: null,
-        SearchEngine: "Direct", RetrievedAt: DateTimeOffset.UtcNow);
 
     try
     {
-        ResponseHtmlContent page = await fetcher.FetchContentAsync(urlInfo, ct);
+        FetchedPage page = await fetcher.FetchAsync(uri, ct);
         Console.WriteLine($"Fetched {page.Html.Length:N0} characters of HTML (HTTP {(int)page.StatusCode}, {page.ContentType}).");
         Console.WriteLine();
 
-        ResponseExtractedContent content = await extractor.ExtractContentAsync(page, urlInfo, ct);
-        PrintContent(content, index: null, excerptLength: 1000);
-        return content.Error ? 1 : 0;
+        ExtractedContent content = await extractor.ExtractAsync(page, ct);
+        PrintContent(content, hit: null, label: content.Title ?? content.Url.ToString(), excerptLength: 1000);
+        return 0;
     }
     catch (WebPageFetchException ex)
     {
@@ -215,89 +204,78 @@ async Task<int> RunExtractAsync(string url)
 // ===========================================================================
 async Task<int> RunPipelineAsync(string query)
 {
+    var client = provider.GetRequiredService<WebSearchClient>();
     PrintHeader($"pipeline: \"{query}\"",
-        $"Client -> UrlRetriever (SearXNG at {searxngOptions.BaseUri}) -> ContentExtraction, up to {maxConcurrency} pages in parallel");
+        $"Client -> '{client.Provider.Name}' (SearXNG at {searxngOptions.BaseUri}) -> ContentExtraction, up to {maxConcurrency} pages in parallel");
 
-    var client = provider.GetRequiredService<WebSearchClient<SearchRequestOptions>>();
     var stopwatch = Stopwatch.StartNew();
+    WebSearchResponse response = await client.SearchAndExtractAsync(query, searchOptions, maxConcurrency, ct);
 
-    List<ResponseExtractedContent>? results =
-        await client.SearchAndExtract(query, new SearchRequestOptions(Language: language), maxConcurrency, ct);
-
-    if (results is null)
-    {
-        // WebSearchClient logs the underlying exception and returns null when the search step fails.
-        PrintError($"The search step failed. Is SearXNG running at {searxngOptions.BaseUri}?");
-        Console.WriteLine("  Start it from the repo root with:  docker compose up -d");
-        Console.WriteLine("  Re-run with --verbose to see the underlying error.");
-        return 1;
-    }
-
-    if (results.Count == 0)
+    if (response.Hits.Count == 0)
     {
         PrintNoResultsHint();
         return 1;
     }
 
-    for (int i = 0; i < results.Count; i++)
-        PrintContent(results[i], index: i + 1, excerptLength: 300);
+    foreach (PageResult result in response.Pages)
+    {
+        // PageResult is a union: the compiler checks that both cases are handled.
+        switch (result)
+        {
+            case ExtractedPage page:
+                PrintContent(page.Content, page.Hit, $"[{page.Hit.Rank}] {page.Content.Title ?? page.Hit.Title}", excerptLength: 300);
+                break;
+            case PageFailure failure:
+                WriteColored($"[{failure.Hit.Rank}] FAILED  {failure.Hit.Url}", ConsoleColor.Yellow);
+                Console.WriteLine($"    {failure.Error.Message}");
+                Console.WriteLine();
+                break;
+        }
+    }
 
-    int failed = results.Count(r => r.Error);
-    Console.WriteLine($"{results.Count - failed} of {results.Count} pages extracted in {stopwatch.Elapsed.TotalSeconds:0.0}s ({failed} failed).");
+    int failed = response.Failed.Count();
+    Console.WriteLine($"{response.Pages.Count - failed} of {response.Pages.Count} pages extracted in {stopwatch.Elapsed.TotalSeconds:0.0}s ({failed} failed).");
     return 0;
 }
 
 // ===========================================================================
 // Output helpers
 // ===========================================================================
-void PrintContent(ResponseExtractedContent c, int? index, int excerptLength)
+void PrintContent(ExtractedContent c, SearchHit? hit, string label, int excerptLength)
 {
-    string prefix = index is null ? "" : $"[{index}] ";
-
-    if (c.Error)
-    {
-        WriteColored($"{prefix}FAILED  {c.SourceUrlRetrival.Url}", ConsoleColor.Yellow);
-        Console.WriteLine($"    {string.Join("; ", c.ErrorMessage ?? ["unknown error"])}");
-        Console.WriteLine();
-        return;
-    }
-
-    WriteColored($"{prefix}{c.Title}", ConsoleColor.Cyan);
-    Console.WriteLine($"    URL:       {c.SourceUrlRetrival.Url}");
-    if (c.SourceUrlRetrival.SearchEngine is not ("Direct" or null))
-        Console.WriteLine($"    Engine:    {c.SourceUrlRetrival.SearchEngine} (score {c.SourceUrlRetrival.EngineRelevanceScore:0.00})");
+    WriteColored(label, ConsoleColor.Cyan);
+    Console.WriteLine($"    URL:       {c.Url}");
+    if (hit?.Engine is { } engine)
+        Console.WriteLine($"    Engine:    {engine} (score {hit.Score:0.00})");
     if (!string.IsNullOrWhiteSpace(c.Byline))
         Console.WriteLine($"    Byline:    {c.Byline}");
     if (!string.IsNullOrWhiteSpace(c.Language))
         Console.WriteLine($"    Language:  {c.Language}");
-    var published = c.PublishedAt ?? c.SourceUrlRetrival.PublishedDate;
-    if (published is not null)
+    if ((c.PublishedAt ?? hit?.PublishedAt) is { } published)
         Console.WriteLine($"    Published: {published:yyyy-MM-dd}");
     Console.WriteLine($"    Text:      {c.MainText.Length:N0} characters");
 
-    if (c.MainText.Length == 0)
-        Console.WriteLine("    (No text extracted. The page probably renders with JavaScript; see PlaywrightWebPageFetcher.)");
-    else
-        Console.WriteLine($"    {Truncate(c.MainText, excerptLength)}");
+    Console.WriteLine(c.HasText
+        ? $"    {Truncate(c.MainText, excerptLength)}"
+        : "    (No text extracted. The page probably renders with JavaScript; see PlaywrightWebPageFetcher.)");
     Console.WriteLine();
 }
 
-void PrintSearxngError(SearxngException ex)
+// WebSearchException is a closed hierarchy, so this switch covers every failure kind with no default arm.
+void PrintSearchError(WebSearchException ex)
 {
-    switch (ex)
+    PrintError(ex.Message);
+    string hint = ex switch
     {
-        case SearxngUnsupportedFormatException:
-            PrintError("SearXNG refused the JSON request (HTTP 403): JSON output is disabled on this instance.");
-            Console.WriteLine("  Add 'json' to search.formats in its settings.yml, or use this repo's: docker compose up -d");
-            break;
-        case SearxngUnavailableException:
-            PrintError($"Could not reach SearXNG at {searxngOptions.BaseUri}: {ex.Message}");
-            Console.WriteLine("  Start it from the repo root with:  docker compose up -d");
-            break;
-        default:
-            PrintError($"Search failed: {ex.Message}");
-            break;
-    }
+        ProviderUnavailableException => $"Is SearXNG running at {searxngOptions.BaseUri}? Start it from the repo root with: docker compose up -d",
+        ProviderConfigurationException => "Use this repo's SearXNG (docker compose up -d), or fix the instance's settings.yml.",
+        RateLimitedException limited => $"Wait {(limited.RetryAfter is { } wait ? $"{wait.TotalSeconds:0}s" : "a little")} and try again.",
+        AuthenticationFailedException => "Check the provider's credentials.",
+        QuotaExceededException => "The provider's quota is used up; wait for it to reset or use another provider.",
+        InvalidSearchRequestException => "Check the query and options.",
+        ProviderResponseException => "Re-run with --verbose to see the response details.",
+    };
+    Console.WriteLine($"  {hint}");
 }
 
 void PrintNoResultsHint()
@@ -340,7 +318,7 @@ static void PrintUsage()
 
         Modes:
           pipeline <query>   Search, fetch and extract every result (Client package). Default.
-          search   <query>   Search only; list result URLs (UrlRetriever package).
+          search   <query>   Search only; list result URLs (Searxng package via IWebSearchProvider).
           extract  <url>     Fetch and extract a single page (ContentExtraction package).
                              Needs no SearXNG.
 

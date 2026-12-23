@@ -22,7 +22,7 @@
   <ItemGroup>
     <ProjectReference Include="..\DeepSigma.DataAccess.WebSearch.Client\DeepSigma.DataAccess.WebSearch.Client.csproj" />
     <ProjectReference Include="..\DeepSigma.DataAccess.WebSearch.ContentExtraction\DeepSigma.DataAccess.WebSearch.ContentExtraction.csproj" />
-    <ProjectReference Include="..\DeepSigma.DataAccess.WebSearch.UrlRetriever\DeepSigma.DataAccess.WebSearch.UrlRetriever.csproj" />
+    <ProjectReference Include="..\DeepSigma.DataAccess.WebSearch.Searxng\DeepSigma.DataAccess.WebSearch.Searxng.csproj" />
   </ItemGroup>
 
 </Project>

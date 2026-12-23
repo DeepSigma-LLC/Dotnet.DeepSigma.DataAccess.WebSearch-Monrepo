@@ -1,6 +1,5 @@
 using System.Net;
 using System.Net.Http.Headers;
-using DeepSigma.DataAccess.WebSearch.Abstraction.Model;
 using DeepSigma.DataAccess.WebSearch.ContentExtraction.Exceptions;
 using DeepSigma.DataAccess.WebSearch.ContentExtraction.Fetchers;
 using Xunit;
@@ -24,8 +23,7 @@ public sealed class HttpWebPageFetcherTests
         return new HttpWebPageFetcher(http, options ?? new WebPageFetcherOptions());
     }
 
-    private static ResponseUrlRetrival UrlInfo(string url = SampleUrl) =>
-        new(Url: url, Title: null, Snippet: null, SearchEngine: "Test", RetrievedAt: DateTimeOffset.UtcNow);
+    private static Uri Url(string url = SampleUrl) => new(url);
 
     private static HttpResponseMessage HtmlResponse(
         string html = SampleHtml,
@@ -51,7 +49,7 @@ public sealed class HttpWebPageFetcherTests
     {
         var fetcher = BuildFetcher(_ => HtmlResponse());
 
-        var result = await fetcher.FetchContentAsync(UrlInfo(), CancellationToken.None);
+        var result = await fetcher.FetchAsync(Url(), TestContext.Current.CancellationToken);
 
         Assert.Equal(SampleHtml, result.Html);
         Assert.Equal("text/html", result.ContentType);
@@ -59,16 +57,16 @@ public sealed class HttpWebPageFetcherTests
     }
 
     [Fact]
-    public async Task FetchAsync_UsesRedirectedUrl_AsResultUrl()
+    public async Task FetchAsync_RecordsRedirectedUrl_AsFinalUrl()
     {
         const string redirectedUrl = "https://example.com/canonical-article";
         var fetcher = BuildFetcher(_ => HtmlResponse(finalUrl: redirectedUrl));
 
-        var result = await fetcher.FetchContentAsync(UrlInfo(), CancellationToken.None);
+        var result = await fetcher.FetchAsync(Url(), TestContext.Current.CancellationToken);
 
-        // ResponseHtmlContent no longer stores Url; verify the fetch completed successfully
-        Assert.Equal(SampleHtml, result.Html);
-        Assert.Equal(HttpStatusCode.OK, result.StatusCode);
+        Assert.Equal(new Uri(SampleUrl), result.Url);
+        Assert.Equal(new Uri(redirectedUrl), result.FinalUrl);
+        Assert.Equal(new Uri(redirectedUrl), result.EffectiveUrl);
     }
 
     [Fact]
@@ -85,7 +83,7 @@ public sealed class HttpWebPageFetcherTests
             return response;
         }, options);
 
-        var result = await fetcher.FetchContentAsync(UrlInfo());
+        var result = await fetcher.FetchAsync(Url(), TestContext.Current.CancellationToken);
 
         Assert.Equal("text/plain", result.ContentType);
     }
@@ -108,7 +106,7 @@ public sealed class HttpWebPageFetcherTests
         });
 
         var ex = await Assert.ThrowsAsync<ContentTypeNotAllowedException>(
-            () => fetcher.FetchContentAsync(UrlInfo()));
+            () => fetcher.FetchAsync(Url(), TestContext.Current.CancellationToken));
 
         Assert.Equal("application/json", ex.ContentType);
         Assert.Equal(SampleUrl, ex.Url);
@@ -125,7 +123,7 @@ public sealed class HttpWebPageFetcherTests
         var fetcher = BuildFetcher(_ => HtmlResponse(html: new string('x', 100)), options);
 
         var ex = await Assert.ThrowsAsync<ResponseTooLargeException>(
-            () => fetcher.FetchContentAsync(UrlInfo(), CancellationToken.None));
+            () => fetcher.FetchAsync(Url(), TestContext.Current.CancellationToken));
 
         Assert.Equal(SampleUrl, ex.Url);
         Assert.Equal(10, ex.Limit);
@@ -144,7 +142,7 @@ public sealed class HttpWebPageFetcherTests
         }, options);
 
         var ex = await Assert.ThrowsAsync<ResponseTooLargeException>(
-            () => fetcher.FetchContentAsync(UrlInfo(), CancellationToken.None));
+            () => fetcher.FetchAsync(Url(), TestContext.Current.CancellationToken));
 
         Assert.Equal(200, ex.ActualSize);
     }
@@ -165,7 +163,7 @@ public sealed class HttpWebPageFetcherTests
             return HtmlResponse();
         }, new WebPageFetcherOptions { MaxAttempts = 3 });
 
-        var result = await fetcher.FetchContentAsync(UrlInfo());
+        var result = await fetcher.FetchAsync(Url(), TestContext.Current.CancellationToken);
 
         Assert.Equal(3, callCount);
         Assert.Equal(SampleHtml, result.Html);
@@ -182,7 +180,7 @@ public sealed class HttpWebPageFetcherTests
         }, new WebPageFetcherOptions { MaxAttempts = 2 });
 
         var ex = await Assert.ThrowsAsync<WebPageFetchNetworkException>(
-            () => fetcher.FetchContentAsync(UrlInfo(), CancellationToken.None));
+            () => fetcher.FetchAsync(Url(), TestContext.Current.CancellationToken));
 
         Assert.Equal(2, callCount);
         Assert.Equal(2, ex.Attempts);
@@ -209,7 +207,7 @@ public sealed class HttpWebPageFetcherTests
         }, new WebPageFetcherOptions { MaxAttempts = 3 });
 
         var ex = await Assert.ThrowsAsync<WebPageFetchHttpException>(
-            () => fetcher.FetchContentAsync(UrlInfo(), CancellationToken.None));
+            () => fetcher.FetchAsync(Url(), TestContext.Current.CancellationToken));
 
         Assert.Equal(1, callCount);
         Assert.Equal(status, ex.StatusCode);
@@ -232,7 +230,7 @@ public sealed class HttpWebPageFetcherTests
             return callCount == 1 ? HtmlResponse(status: status) : HtmlResponse();
         }, new WebPageFetcherOptions { MaxAttempts = 3 });
 
-        var result = await fetcher.FetchContentAsync(UrlInfo(), CancellationToken.None);
+        var result = await fetcher.FetchAsync(Url(), TestContext.Current.CancellationToken);
 
         Assert.Equal(2, callCount);
         Assert.Equal(HttpStatusCode.OK, result.StatusCode);
@@ -250,7 +248,7 @@ public sealed class HttpWebPageFetcherTests
         }, new WebPageFetcherOptions { MaxAttempts = 2 });
 
         var ex = await Assert.ThrowsAsync<WebPageFetchHttpException>(
-            () => fetcher.FetchContentAsync(UrlInfo(), CancellationToken.None));
+            () => fetcher.FetchAsync(Url(), TestContext.Current.CancellationToken));
 
         Assert.Equal(2, callCount);
         Assert.Equal(HttpStatusCode.ServiceUnavailable, ex.StatusCode);
@@ -273,7 +271,7 @@ public sealed class HttpWebPageFetcherTests
         }, new WebPageFetcherOptions { MaxAttempts = 3, AllowNonHtmlContent = false });
 
         await Assert.ThrowsAsync<ContentTypeNotAllowedException>(
-            () => fetcher.FetchContentAsync(UrlInfo()));
+            () => fetcher.FetchAsync(Url(), TestContext.Current.CancellationToken));
 
         Assert.Equal(1, callCount);
     }

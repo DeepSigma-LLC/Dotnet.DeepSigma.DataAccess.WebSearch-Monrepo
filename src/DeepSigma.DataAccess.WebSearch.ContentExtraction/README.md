@@ -23,8 +23,8 @@ A .NET 11 library for fetching and extracting clean, structured content from web
 - [Configuration](#configuration)
 - [Error handling](#error-handling)
 - [Return types](#return-types)
-  - [ResponseHtmlContent](#responsehtmlcontent)
-  - [ResponseExtractedContent](#responseextractedcontent)
+  - [FetchedPage](#fetchedpage)
+  - [ExtractedContent](#extractedcontent)
 - [Playwright setup](#playwright-setup)
 - [Architecture](#architecture)
 - [Project Structure](#project-structure)
@@ -47,8 +47,8 @@ A .NET 11 library for fetching and extracting clean, structured content from web
 - **`PlaywrightWebPageFetcher`** — renders pages in headless Chromium and captures the post-JavaScript HTML; lazy browser initialisation with thread-safe setup
 - **`SmartReaderContentExtractor`** — extracts article title, byline, excerpt, publication date, language, and clean plain text using [SmartReader](https://github.com/strumenta/SmartReader) (a .NET port of Mozilla Readability); automatically strips navigation, ads, footers, and sidebars
 - **`AngleSharpContentExtractor`** — CSS-selector-based fallback extractor powered by [AngleSharp](https://anglesharp.github.io/); useful for non-article pages or when Readability returns no readable content
-- Clean interfaces (`IHtmlRetriever`, `IContentExtractor`) from [`DeepSigma.DataAccess.WebSearch.Abstraction`](https://www.nuget.org/packages/DeepSigma.DataAccess.WebSearch.Abstraction) for easy substitution and testing
-- Structured `ResponseExtractedContent` record — drop-in for ranking, search indexing, or storage pipelines
+- Clean interfaces (`IPageFetcher`, `IContentExtractor`) from [`DeepSigma.DataAccess.WebSearch.Abstraction`](https://www.nuget.org/packages/DeepSigma.DataAccess.WebSearch.Abstraction) for easy substitution and testing
+- Structured `FetchedPage` and `ExtractedContent` records — drop-in for ranking, search indexing, or storage pipelines
 - First-class ASP.NET Core DI support via `AddWebPageDataExtraction()`
 
 ---
@@ -63,7 +63,7 @@ A .NET 11 library for fetching and extracting clean, structured content from web
 | Playwright browsers *(optional)* | Chromium — only for `PlaywrightWebPageFetcher`; see [Playwright setup](#playwright-setup) |
 
 No search engine or other service is needed: give it any URL and it fetches and extracts the page.
-To find URLs from a search query, pair it with [`DeepSigma.DataAccess.WebSearch.UrlRetriever`](https://www.nuget.org/packages/DeepSigma.DataAccess.WebSearch.UrlRetriever),
+To find URLs from a search query, pair it with [`DeepSigma.DataAccess.WebSearch.Searxng`](https://www.nuget.org/packages/DeepSigma.DataAccess.WebSearch.Searxng),
 or use [`DeepSigma.DataAccess.WebSearch.Client`](https://www.nuget.org/packages/DeepSigma.DataAccess.WebSearch.Client) for search → fetch → extract in one call.
 
 Want to see it running first? The [demo app](https://github.com/DeepSigma-LLC/Dotnet.DeepSigma.DataAccess.WebSearch-Monrepo/tree/main/src/DeepSigma.DataAccess.WebSearch.DemoApp) has an extract-only mode: `dotnet run -- extract https://en.wikipedia.org/wiki/Web_scraping`.
@@ -79,7 +79,7 @@ dotnet add package DeepSigma.DataAccess.WebSearch.ContentExtraction
 A complete console app (`Program.cs`); it runs as-is:
 
 ```csharp
-using DeepSigma.DataAccess.WebSearch.Abstraction.Model;
+using DeepSigma.DataAccess.WebSearch.Abstraction;
 using DeepSigma.DataAccess.WebSearch.ContentExtraction.Exceptions;
 using DeepSigma.DataAccess.WebSearch.ContentExtraction.Extractors;
 using DeepSigma.DataAccess.WebSearch.ContentExtraction.Fetchers;
@@ -88,18 +88,10 @@ using DeepSigma.DataAccess.WebSearch.ContentExtraction.Fetchers;
 var fetcher   = HttpWebPageFetcher.Create(new WebPageFetcherOptions { UserAgent = "MyApp/1.0" });
 var extractor = new SmartReaderContentExtractor();
 
-// Wrap the target URL in a ResponseUrlRetrival — the abstraction's URL carrier.
-// (When the URL comes from a search, UrlRetriever returns these for you.)
-var urlInfo = new ResponseUrlRetrival(
-    Url: "https://en.wikipedia.org/wiki/Web_scraping",
-    Title: null, Snippet: null,
-    SearchEngine: "Direct",
-    RetrievedAt: DateTimeOffset.UtcNow);
-
 try
 {
-    var page    = await fetcher.FetchContentAsync(urlInfo);
-    var content = await extractor.ExtractContentAsync(page, urlInfo);
+    FetchedPage page         = await fetcher.FetchAsync("https://en.wikipedia.org/wiki/Web_scraping");
+    ExtractedContent content = await extractor.ExtractAsync(page);
 
     Console.WriteLine($"Title:    {content.Title}");
     Console.WriteLine($"Language: {content.Language}");
@@ -108,7 +100,7 @@ try
 }
 catch (WebPageFetchException ex)
 {
-    // Timeouts, oversized responses, and non-HTML content all derive from WebPageFetchException.
+    // HTTP errors (e.g. 404), network failures, timeouts, oversized and non-HTML responses all derive from WebPageFetchException.
     Console.WriteLine($"Could not fetch the page: {ex.Message}");
 }
 ```
@@ -123,7 +115,7 @@ If a page comes back with little or no text, it is probably rendered with JavaSc
 
 ### With ASP.NET Core / Generic Host (DI)
 
-Register all services in one call, then inject `IHtmlRetriever` and `IContentExtractor`
+Register all services in one call, then inject `IPageFetcher` and `IContentExtractor`
 wherever you need them.
 
 ```csharp
@@ -142,18 +134,13 @@ builder.Services.AddWebPageDataExtraction(options =>
 ```csharp
 // ArticleService.cs
 using DeepSigma.DataAccess.WebSearch.Abstraction;
-using DeepSigma.DataAccess.WebSearch.Abstraction.Model;
 
-public class ArticleService(IHtmlRetriever fetcher, IContentExtractor extractor)
+public class ArticleService(IPageFetcher fetcher, IContentExtractor extractor)
 {
-    public async Task<ResponseExtractedContent> GetArticleAsync(string url, CancellationToken ct = default)
+    public async Task<ExtractedContent> GetArticleAsync(Uri url, CancellationToken ct = default)
     {
-        var urlInfo = new ResponseUrlRetrival(
-            Url: url, Title: null, Snippet: null,
-            SearchEngine: "Direct", RetrievedAt: DateTimeOffset.UtcNow);
-
-        var page = await fetcher.FetchContentAsync(urlInfo, ct);
-        return await extractor.ExtractContentAsync(page, urlInfo, ct);
+        var page = await fetcher.FetchAsync(url, ct);
+        return await extractor.ExtractAsync(page, ct);
     }
 }
 ```
@@ -165,7 +152,6 @@ public class ArticleService(IHtmlRetriever fetcher, IContentExtractor extractor)
 ```csharp
 using DeepSigma.DataAccess.WebSearch.ContentExtraction.Fetchers;
 using DeepSigma.DataAccess.WebSearch.ContentExtraction.Extractors;
-using DeepSigma.DataAccess.WebSearch.Abstraction.Model;
 
 var options = new WebPageFetcherOptions
 {
@@ -177,14 +163,8 @@ var options = new WebPageFetcherOptions
 var fetcher   = HttpWebPageFetcher.Create(options);
 var extractor = new SmartReaderContentExtractor();
 
-var urlInfo = new ResponseUrlRetrival(
-    Url: "https://example.com/article",
-    Title: null, Snippet: null,
-    SearchEngine: "Direct",
-    RetrievedAt: DateTimeOffset.UtcNow);
-
-var page    = await fetcher.FetchContentAsync(urlInfo);
-var content = await extractor.ExtractContentAsync(page, urlInfo);
+var page    = await fetcher.FetchAsync("https://example.com/article");
+var content = await extractor.ExtractAsync(page);
 
 Console.WriteLine($"Title   : {content.Title}");
 Console.WriteLine($"Byline  : {content.Byline}");
@@ -219,7 +199,6 @@ builder.Services.AddPlaywrightFetcher();
 ```csharp
 using DeepSigma.DataAccess.WebSearch.ContentExtraction.Fetchers;
 using DeepSigma.DataAccess.WebSearch.ContentExtraction.Extractors;
-using DeepSigma.DataAccess.WebSearch.Abstraction.Model;
 
 await using var fetcher = new PlaywrightWebPageFetcher(new WebPageFetcherOptions
 {
@@ -227,14 +206,8 @@ await using var fetcher = new PlaywrightWebPageFetcher(new WebPageFetcherOptions
 });
 var extractor = new SmartReaderContentExtractor();
 
-var urlInfo = new ResponseUrlRetrival(
-    Url: "https://example.com/spa-page",
-    Title: null, Snippet: null,
-    SearchEngine: "Direct",
-    RetrievedAt: DateTimeOffset.UtcNow);
-
-var page    = await fetcher.FetchContentAsync(urlInfo);
-var content = await extractor.ExtractContentAsync(page, urlInfo);
+var page    = await fetcher.FetchAsync("https://example.com/spa-page");
+var content = await extractor.ExtractAsync(page);
 ```
 
 > `PlaywrightWebPageFetcher` implements `IAsyncDisposable`. Always dispose it (`await using`)
@@ -251,19 +224,12 @@ Readability algorithm returns no readable content.
 ```csharp
 using DeepSigma.DataAccess.WebSearch.ContentExtraction.Fetchers;
 using DeepSigma.DataAccess.WebSearch.ContentExtraction.Extractors;
-using DeepSigma.DataAccess.WebSearch.Abstraction.Model;
 
 var fetcher   = HttpWebPageFetcher.Create();
 var extractor = new AngleSharpContentExtractor();
 
-var urlInfo = new ResponseUrlRetrival(
-    Url: "https://example.com/product",
-    Title: null, Snippet: null,
-    SearchEngine: "Direct",
-    RetrievedAt: DateTimeOffset.UtcNow);
-
-var page    = await fetcher.FetchContentAsync(urlInfo);
-var content = await extractor.ExtractContentAsync(page, urlInfo);
+var page    = await fetcher.FetchAsync("https://example.com/product");
+var content = await extractor.ExtractAsync(page);
 
 Console.WriteLine(content.MainText);
 ```
@@ -272,12 +238,10 @@ Console.WriteLine(content.MainText);
 `AngleSharpContentExtractor` when `MainText` is empty:
 
 ```csharp
-var page = await fetcher.FetchContentAsync(urlInfo, ct);
+var page = await fetcher.FetchAsync(url, ct);
 
-var smart   = await smartExtractor.ExtractContentAsync(page, urlInfo, ct);
-var content = string.IsNullOrWhiteSpace(smart.MainText)
-    ? await angleSharpExtractor.ExtractContentAsync(page, urlInfo, ct)
-    : smart;
+var smart   = await smartExtractor.ExtractAsync(page, ct);
+var content = smart.HasText ? smart : await angleSharpExtractor.ExtractAsync(page, ct);
 ```
 
 ---
@@ -317,16 +281,11 @@ fetch failures as a group or handle specific cases individually.
 
 ```csharp
 using DeepSigma.DataAccess.WebSearch.ContentExtraction.Exceptions;
-using DeepSigma.DataAccess.WebSearch.Abstraction.Model;
-
-var urlInfo = new ResponseUrlRetrival(
-    Url: url, Title: null, Snippet: null,
-    SearchEngine: "Direct", RetrievedAt: DateTimeOffset.UtcNow);
 
 try
 {
-    var page = await fetcher.FetchContentAsync(urlInfo, cancellationToken);
-    var content = await extractor.ExtractContentAsync(page, urlInfo, cancellationToken);
+    var page = await fetcher.FetchAsync(url, cancellationToken);
+    var content = await extractor.ExtractAsync(page, cancellationToken);
 }
 catch (WebPageFetchHttpException ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
 {
@@ -354,32 +313,38 @@ catch (WebPageFetchException ex)
 
 ## Return types
 
-### `ResponseHtmlContent`
+Both records come from [`DeepSigma.DataAccess.WebSearch.Abstraction`](https://www.nuget.org/packages/DeepSigma.DataAccess.WebSearch.Abstraction).
 
-Returned by `IHtmlRetriever.FetchContentAsync`. Contains the raw fetch output.
+### `FetchedPage`
+
+Returned by `IPageFetcher.FetchAsync`. Contains the raw fetch output.
 
 | Property | Type | Description |
 |---|---|---|
+| `Url` | `Uri` | The URL that was requested |
 | `Html` | `string` | Full HTML source of the page |
-| `FetchedAt` | `DateTimeOffset` | Timestamp when the content was fetched |
-| `ContentType` | `string?` | Value of the `Content-Type` media type header (e.g. `"text/html"`) |
-| `StatusCode` | `HttpStatusCode` | HTTP response status code |
+| `StatusCode` | `HttpStatusCode` | HTTP status of the final response |
+| `FetchedAt` | `DateTimeOffset` | When the content was fetched (UTC) |
+| `ContentType` | `string?` | The response media type (e.g. `"text/html"`) |
+| `FinalUrl` | `Uri?` | Where the content was served from after redirects; `null` when not redirected |
+| `EffectiveUrl` | `Uri` | `FinalUrl ?? Url` |
 
 ---
 
-### `ResponseExtractedContent`
+### `ExtractedContent`
 
-Returned by `IContentExtractor.ExtractContentAsync`. Contains the structured, cleaned content.
+Returned by `IContentExtractor.ExtractAsync`. Contains the structured, cleaned content.
 
 | Property | Type | Description |
 |---|---|---|
-| `SourceUrlRetrival` | `ResponseUrlRetrival` | The URL retrieval record passed to `ExtractContentAsync` |
-| `SourceHtmlContent` | `ResponseHtmlContent?` | Reference back to the source HTML |
-| `MainText` | `string` | Clean, plain-text body of the article (empty string when not readable) |
+| `Page` | `FetchedPage` | The page the content was extracted from |
+| `MainText` | `string` | Clean, plain-text body of the article (empty when not readable) |
+| `HasText` | `bool` | `true` when `MainText` is non-empty |
+| `Url` | `Uri` | The page's `EffectiveUrl` |
 | `Title` | `string?` | Page or article title |
+| `Excerpt` | `string?` | Short summary or meta description |
 | `Byline` | `string?` | Author / byline (populated by `SmartReaderContentExtractor`) |
-| `Snippet` | `string?` | Short summary or meta description |
-| `Language` | `string?` | BCP 47 language tag (e.g. `"en"`, `"fr"`) |
+| `Language` | `string?` | Language tag (e.g. `"en"`, `"fr"`) |
 | `PublishedAt` | `DateTimeOffset?` | Publication date parsed from page metadata; `null` if not found |
 
 ---
@@ -419,15 +384,13 @@ The library is split into two independent concerns connected by a single interme
 
 ```
 ┌──────────────────────────────────┐
-│           IHtmlRetriever         │
+│            IPageFetcher          │
 │                                  │
 │  HttpWebPageFetcher              │  ← HTTP with retry (default)
 │  PlaywrightWebPageFetcher        │  ← headless Chromium (JS pages)
 └────────────────┬─────────────────┘
-                 │ ResponseHtmlContent
-                 │  (Html, FetchedAt, ContentType, StatusCode)
-                 │
-                 │ + ResponseUrlRetrival  (passed through from caller)
+                 │ FetchedPage
+                 │  (Url, Html, StatusCode, ContentType, FinalUrl)
                  ▼
 ┌──────────────────────────────────┐
 │         IContentExtractor        │
@@ -435,8 +398,8 @@ The library is split into two independent concerns connected by a single interme
 │  SmartReaderContentExtractor     │  ← Mozilla Readability (primary)
 │  AngleSharpContentExtractor      │  ← CSS selectors (fallback)
 └────────────────┬─────────────────┘
-                 │ ResponseExtractedContent
-                 │  (SourceUrlRetrival, Title, Byline, Snippet, MainText, Language, PublishedAt)
+                 │ ExtractedContent
+                 │  (Page, MainText, Title, Excerpt, Byline, Language, PublishedAt)
                  ▼
           downstream use
     (indexing, ranking, storage)
@@ -482,7 +445,7 @@ test/DeepSigma.DataAccess.WebSearch.ContentExtraction.Tests/
 | [AngleSharp](https://www.nuget.org/packages/AngleSharp) | HTML parsing for the AngleSharp extractor |
 | [SmartReader](https://www.nuget.org/packages/SmartReader) | Mozilla Readability port for article extraction |
 | [Microsoft.Playwright](https://www.nuget.org/packages/Microsoft.Playwright) | Headless browser automation |
-| [DeepSigma.DataAccess.WebSearch.Abstraction](https://www.nuget.org/packages/DeepSigma.DataAccess.WebSearch.Abstraction) | Shared interfaces (`IHtmlRetriever`, `IContentExtractor`) and models |
+| [DeepSigma.DataAccess.WebSearch.Abstraction](https://www.nuget.org/packages/DeepSigma.DataAccess.WebSearch.Abstraction) | Shared interfaces (`IPageFetcher`, `IContentExtractor`) and models |
 | [Microsoft.Extensions.DependencyInjection.Abstractions](https://www.nuget.org/packages/Microsoft.Extensions.DependencyInjection.Abstractions) | DI integration |
 | [Microsoft.Extensions.Http](https://www.nuget.org/packages/Microsoft.Extensions.Http) | `IHttpClientFactory` / typed client support |
 

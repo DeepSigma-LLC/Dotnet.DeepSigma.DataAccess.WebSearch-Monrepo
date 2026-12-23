@@ -1,6 +1,5 @@
 using AngleSharp;
 using DeepSigma.DataAccess.WebSearch.Abstraction;
-using DeepSigma.DataAccess.WebSearch.Abstraction.Model;
 
 namespace DeepSigma.DataAccess.WebSearch.ContentExtraction.Extractors;
 
@@ -20,11 +19,12 @@ public sealed class AngleSharpContentExtractor : IContentExtractor
     }
 
     /// <inheritdoc/>
-    public async Task<ResponseExtractedContent> ExtractContentAsync(ResponseHtmlContent pageResponseContent, ResponseUrlRetrival urlRetrival, CancellationToken cancellationToken = default)
+    public async Task<ExtractedContent> ExtractAsync(FetchedPage page, CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(page);
         var config = Configuration.Default;
         var context = BrowsingContext.New(config);
-        var document = await context.OpenAsync(req => req.Content(pageResponseContent.Html), cancellationToken).ConfigureAwait(false);
+        var document = await context.OpenAsync(req => req.Content(page.Html).Address(page.EffectiveUrl), cancellationToken).ConfigureAwait(false);
         var title = document.QuerySelector("title")?.TextContent?.Trim()
                     ?? document.QuerySelector("h1")?.TextContent?.Trim();
 
@@ -54,13 +54,12 @@ public sealed class AngleSharpContentExtractor : IContentExtractor
                 .Select(p => p.TextContent.Trim())
                 .Where(t => !string.IsNullOrWhiteSpace(t)));
 
-        return new ResponseExtractedContent(
-            SourceUrlRetrival: urlRetrival,
-            SourceHtmlContent: pageResponseContent,
-            MainText: mainText,
-            Title: string.IsNullOrWhiteSpace(title) ? null : title,
-            Snippet: string.IsNullOrWhiteSpace(excerpt) ? null : excerpt,
-            Language: string.IsNullOrWhiteSpace(lang) ? null : lang,
-            PublishedAt: publishedAt);
+        return new ExtractedContent(page, mainText)
+        {
+            Title = string.IsNullOrWhiteSpace(title) ? null : title,
+            Excerpt = string.IsNullOrWhiteSpace(excerpt) ? null : excerpt,
+            Language = string.IsNullOrWhiteSpace(lang) ? null : lang,
+            PublishedAt = publishedAt,
+        };
     }
 }

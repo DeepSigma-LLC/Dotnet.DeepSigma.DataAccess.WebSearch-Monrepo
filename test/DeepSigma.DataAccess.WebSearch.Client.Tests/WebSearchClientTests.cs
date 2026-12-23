@@ -1,234 +1,138 @@
-using System.Net;
 using DeepSigma.DataAccess.WebSearch.Abstraction;
-using DeepSigma.DataAccess.WebSearch.Abstraction.Model;
-using DeepSigma.DataAccess.WebSearch.Client;
-using Microsoft.Extensions.Logging.Abstractions;
-using Xunit;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace DeepSigma.DataAccess.WebSearch.Client.Tests;
 
 public class WebSearchClientTests
 {
-    sealed class TestOptions;
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    // ── Fakes ────────────────────────────────────────────────────────────────
+    private static WebSearchClient Client(IWebSearchProvider provider, FakeFetcher? fetcher = null) =>
+        new(provider, fetcher ?? new FakeFetcher(), new FakeExtractor());
 
-    sealed class FakeUrlRetriever(List<ResponseUrlRetrival> results) : IUrlRetriever<TestOptions>
+    [Fact]
+    public async Task SearchAndExtractAsync_ExtractsEveryHit_InRankOrder()
     {
-        public Task<List<ResponseUrlRetrival>> SearchAsync(
-            string query, TestOptions searchOption, CancellationToken cancellationToken)
-            => Task.FromResult(results);
+        var client = Client(new FakeProvider("fake", "https://a.example/", "https://b.example/", "https://c.example/"));
+
+        var response = await client.SearchAndExtractAsync("query", cancellationToken: Ct);
+
+        Assert.Equal("query", response.Query);
+        Assert.Equal("fake", response.Provider);
+        Assert.Equal(3, response.Hits.Count);
+        Assert.Equal(["https://a.example/", "https://b.example/", "https://c.example/"], response.Pages.Select(p => p.Hit.Url));
+        Assert.All(response.Pages, p => Assert.True(p.Succeeded));
+        Assert.Equal("Text of https://a.example/", response.Extracted.First().Content.MainText);
+        Assert.Empty(response.Failed);
     }
 
-    sealed class ThrowingUrlRetriever : IUrlRetriever<TestOptions>
+    [Fact]
+    public async Task SearchAndExtractAsync_FailedPage_BecomesPageFailure_OthersStillSucceed()
     {
-        public Task<List<ResponseUrlRetrival>> SearchAsync(
-            string query, TestOptions searchOption, CancellationToken cancellationToken)
-            => throw new HttpRequestException("Backend unreachable");
-    }
+        var boom = new HttpRequestException("404");
+        var fetcher = new FakeFetcher(new() { ["https://b.example/"] = boom });
+        var client = Client(new FakeProvider("fake", "https://a.example/", "https://b.example/"), fetcher);
 
-    sealed class FakeHtmlRetriever(Func<string, ResponseHtmlContent> factory) : IHtmlRetriever
-    {
-        public Task<ResponseHtmlContent> FetchContentAsync(
-            string url, CancellationToken cancellationToken)
-            => Task.FromResult(factory(url));
+        var response = await client.SearchAndExtractAsync("query", cancellationToken: Ct);
 
-        public Task<ResponseHtmlContent> FetchContentAsync(
-            ResponseUrlRetrival responseUrl, CancellationToken cancellationToken)
-            => FetchContentAsync(responseUrl.Url, cancellationToken);
-    }
+        var failure = Assert.Single(response.Failed);
+        Assert.Equal("https://b.example/", failure.Hit.Url);
+        Assert.Same(boom, failure.Error);
+        Assert.Single(response.Extracted);
 
-    sealed class FakeContentExtractor(
-        Func<ResponseHtmlContent, ResponseExtractedContent> factory) : IContentExtractor
-    {
-        public Task<ResponseExtractedContent> ExtractContentAsync(
-            ResponseHtmlContent htmlContent, ResponseUrlRetrival urlRetrival, CancellationToken cancellationToken)
-            => Task.FromResult(factory(htmlContent));
-    }
-
-    // Throws on the Nth call; all others succeed. Use maxConcurrency=1 for determinism.
-    sealed class ThrowingOnNthCallHtmlRetriever(int failOnCall) : IHtmlRetriever
-    {
-        int _calls;
-
-        public Task<ResponseHtmlContent> FetchContentAsync(
-            string url, CancellationToken cancellationToken)
+        // The union forces both cases to be handled.
+        var lines = response.Pages.Select(p => p switch
         {
-            if (Interlocked.Increment(ref _calls) == failOnCall)
-                throw new HttpRequestException("Fetch failed");
-            return Task.FromResult(HtmlContentFor(url));
-        }
-
-        public Task<ResponseHtmlContent> FetchContentAsync(
-            ResponseUrlRetrival responseUrl, CancellationToken cancellationToken)
-            => FetchContentAsync(responseUrl.Url, cancellationToken);
-
-        static ResponseHtmlContent HtmlContentFor(string url) => new(
-            Html: "<html/>",
-            FetchedAt: DateTimeOffset.UtcNow,
-            StatusCode: HttpStatusCode.OK,
-            ContentType: "", Title: "", Excerpt: "", Language: "",
-            Error: false, ErrorMessage: []);
-    }
-
-    // Throws on the Nth call; all others succeed. Use maxConcurrency=1 for determinism.
-    sealed class ThrowingOnNthCallContentExtractor(int failOnCall) : IContentExtractor
-    {
-        int _calls;
-
-        public Task<ResponseExtractedContent> ExtractContentAsync(
-            ResponseHtmlContent htmlContent, ResponseUrlRetrival urlRetrival, CancellationToken cancellationToken)
-        {
-            if (Interlocked.Increment(ref _calls) == failOnCall)
-                throw new InvalidOperationException("Extraction failed");
-            return Task.FromResult(GoodContent());
-        }
-    }
-
-    // ── Model helpers ─────────────────────────────────────────────────────────
-
-    static ResponseUrlRetrival UrlResult(string url) => new(
-        Url: url, Title: "", Snippet: "", SearchEngine: "",
-        RetrievedAt: DateTimeOffset.UtcNow,
-        ParsedUrls: null, Engines: null, EngineRelevanceScore: null,
-        Category: null, PrettyUrl: null, Template: null, Thumbnail: null,
-        ImageUrl: null, Author: null, IframeSrc: null, PublishedDate: null,
-        Error: false, ErrorMessage: []);
-
-    static ResponseHtmlContent HtmlContent(string url) => new(
-        Html: "<html/>",
-        FetchedAt: DateTimeOffset.UtcNow,
-        StatusCode: HttpStatusCode.OK,
-        ContentType: "", Title: "", Excerpt: "", Language: "",
-        Error: false, ErrorMessage: []);
-
-    static ResponseExtractedContent GoodContent() => new(
-        SourceUrlRetrival: null!, SourceHtmlContent: null!,
-        MainText: "content", Title: "title",
-        Byline: null, Language: null, Summary: null, Snippet: null,
-        PublishedAt: null, ParsedUrls: null, Category: null, PrettyUrl: null,
-        Template: null, Thumbnail: null, ImageUrl: null, Author: null,
-        Error: false, ErrorMessage: []);
-
-    static WebSearchClient<TestOptions> CreateClient(
-        IUrlRetriever<TestOptions> urlRetriever,
-        IHtmlRetriever htmlRetriever,
-        IContentExtractor contentExtractor)
-        => new(urlRetriever, htmlRetriever, contentExtractor,
-               NullLogger<WebSearchClient<TestOptions>>.Instance);
-
-    // ── Tests ─────────────────────────────────────────────────────────────────
-
-    [Fact]
-    public async Task SearchAndExtract_HappyPath_ReturnsExtractedContentForEachUrl()
-    {
-        var client = CreateClient(
-            new FakeUrlRetriever([UrlResult("https://a.com"), UrlResult("https://b.com")]),
-            new FakeHtmlRetriever(HtmlContent),
-            new FakeContentExtractor(_ => GoodContent()));
-
-        var result = await client.SearchAndExtract("query", new TestOptions(), cancellationToken: CancellationToken.None);
-
-        Assert.NotNull(result);
-        Assert.Equal(2, result.Count);
-        Assert.All(result, r => Assert.False(r.Error));
+            ExtractedPage page => $"ok {page.Hit.Url}",
+            PageFailure f => $"failed {f.Hit.Url}",
+            null => "empty",
+        });
+        Assert.Equal(["ok https://a.example/", "failed https://b.example/"], lines);
     }
 
     [Fact]
-    public async Task SearchAndExtract_UrlRetrieverThrows_ReturnsNull()
+    public async Task SearchAndExtractAsync_SearchFailure_Propagates()
     {
-        var client = CreateClient(
-            new ThrowingUrlRetriever(),
-            new FakeHtmlRetriever(HtmlContent),
-            new FakeContentExtractor(_ => GoodContent()));
+        var client = Client(FakeProvider.Failing("fake", new ProviderUnavailableException("fake", "down")));
 
-        var result = await client.SearchAndExtract("query", new TestOptions(), cancellationToken: CancellationToken.None);
-
-        Assert.Null(result);
+        var ex = await Assert.ThrowsAsync<ProviderUnavailableException>(() => client.SearchAndExtractAsync("query", cancellationToken: Ct));
+        Assert.Equal("fake", ex.Provider);
     }
 
     [Fact]
-    public async Task SearchAndExtract_OneExtractionFails_FailedEntryHasErrorAndRemainingSucceed()
+    public async Task SearchAndExtractAsync_PassesOptionsToTheProvider()
     {
-        // maxConcurrency=1 makes calls sequential so failOnCall=2 reliably targets the second URL
-        var client = CreateClient(
-            new FakeUrlRetriever([
-                UrlResult("https://a.com"),
-                UrlResult("https://b.com"),
-                UrlResult("https://c.com")]),
-            new FakeHtmlRetriever(HtmlContent),
-            new ThrowingOnNthCallContentExtractor(failOnCall: 2));
+        var provider = new FakeProvider("fake", "https://a.example/");
+        var options = new WebSearchOptions { Language = "en", Page = 2 };
 
-        var result = await client.SearchAndExtract("query", new TestOptions(), maxConcurrency: 1, cancellationToken: CancellationToken.None);
+        await Client(provider).SearchAndExtractAsync("query", options, cancellationToken: Ct);
 
-        Assert.NotNull(result);
-        Assert.Equal(3, result.Count);
-        Assert.Equal(1, result.Count(r => r.Error));
-        Assert.Equal(2, result.Count(r => !r.Error));
-        Assert.NotEmpty(result.Single(r => r.Error).ErrorMessage ?? []);
+        Assert.Same(options, provider.LastOptions);
     }
 
     [Fact]
-    public async Task SearchAndExtract_OneHtmlFetchFails_FailedEntryHasErrorAndRemainingSucceed()
+    public async Task SearchAndExtractAsync_RespectsMaxConcurrency()
     {
-        // maxConcurrency=1 makes calls sequential so failOnCall=2 reliably targets the second URL
-        var client = CreateClient(
-            new FakeUrlRetriever([
-                UrlResult("https://a.com"),
-                UrlResult("https://b.com"),
-                UrlResult("https://c.com")]),
-            new ThrowingOnNthCallHtmlRetriever(failOnCall: 2),
-            new FakeContentExtractor(_ => GoodContent()));
+        var urls = Enumerable.Range(1, 12).Select(i => $"https://site{i}.example/").ToArray();
+        var fetcher = new FakeFetcher(delay: TimeSpan.FromMilliseconds(30));
+        var client = Client(new FakeProvider("fake", urls), fetcher);
 
-        var result = await client.SearchAndExtract("query", new TestOptions(), maxConcurrency: 1, cancellationToken: CancellationToken.None);
+        await client.SearchAndExtractAsync("query", maxConcurrency: 3, cancellationToken: Ct);
 
-        Assert.NotNull(result);
-        Assert.Equal(3, result.Count);
-        Assert.Equal(1, result.Count(r => r.Error));
-        Assert.Equal(2, result.Count(r => !r.Error));
-        Assert.NotEmpty(result.Single(r => r.Error).ErrorMessage ?? []);
+        Assert.InRange(fetcher.MaxConcurrent, 1, 3);
     }
 
     [Fact]
-    public async Task SearchAndExtract_EmptyUrlList_ReturnsEmptyList()
+    public async Task SearchAndExtractAsync_ValidatesArguments()
     {
-        var client = CreateClient(
-            new FakeUrlRetriever([]),
-            new FakeHtmlRetriever(HtmlContent),
-            new FakeContentExtractor(_ => GoodContent()));
+        var client = Client(new FakeProvider("fake"));
 
-        var result = await client.SearchAndExtract("query", new TestOptions(), cancellationToken: CancellationToken.None);
-        Assert.NotNull(result);
-        Assert.Empty(result);
+        await Assert.ThrowsAnyAsync<ArgumentException>(() => client.SearchAndExtractAsync(" ", cancellationToken: Ct));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => client.SearchAndExtractAsync("q", maxConcurrency: 0, cancellationToken: Ct));
     }
 
     [Fact]
-    public async Task SearchAndExtract_CancelledToken_ThrowsOperationCanceledException()
+    public async Task SearchAndExtractStreamingAsync_YieldsEveryHit()
     {
-        using var cts = new CancellationTokenSource();
-        cts.Cancel();
+        var client = Client(new FakeProvider("fake", "https://a.example/", "https://b.example/", "https://c.example/"));
 
-        var client = CreateClient(
-            new FakeUrlRetriever([UrlResult("https://a.com")]),
-            new FakeHtmlRetriever(HtmlContent),
-            new FakeContentExtractor(_ => GoodContent()));
+        var results = new List<PageResult>();
+        await foreach (var result in client.SearchAndExtractStreamingAsync("query", cancellationToken: Ct))
+            results.Add(result);
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(
-            () => client.SearchAndExtract("query", new TestOptions(), cancellationToken: cts.Token));
+        Assert.Equal(3, results.Count);
+        Assert.Equal([1, 2, 3], results.Select(r => r.Hit.Rank!.Value).Order());
     }
 
     [Fact]
-    public async Task SearchAndExtract_InvalidMaxConcurrency_ThrowsArgumentOutOfRangeException()
+    public async Task ExtractAsync_SingleHit()
     {
-        var client = CreateClient(
-            new FakeUrlRetriever([UrlResult("https://a.com")]),
-            new FakeHtmlRetriever(HtmlContent),
-            new FakeContentExtractor(_ => GoodContent()));
+        var result = await Client(new FakeProvider("fake")).ExtractAsync(Hits.Make("https://a.example/"), Ct);
 
-        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(
-            () => client.SearchAndExtract("query", new TestOptions(), maxConcurrency: 0, cancellationToken: CancellationToken.None));
+        var page = Assert.IsType<ExtractedPage>(result.Value);
+        Assert.Equal("Extracted https://a.example/", page.Content.Title);
+    }
 
-        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(
-            () => client.SearchAndExtract("query", new TestOptions(), maxConcurrency: -1, cancellationToken: CancellationToken.None));
+    [Fact]
+    public void PageResult_Default_IsEmpty()
+    {
+        PageResult empty = default;
+
+        Assert.False(empty.Succeeded);
+        Assert.Throws<InvalidOperationException>(() => empty.Hit);
+    }
+
+    [Fact]
+    public void AddWebSearchClient_ResolvesWithRegisteredCollaborators()
+    {
+        var services = new ServiceCollection();
+        services.AddSingleton<IWebSearchProvider>(new FakeProvider("fake"));
+        services.AddSingleton<IPageFetcher>(new FakeFetcher());
+        services.AddSingleton<IContentExtractor>(new FakeExtractor());
+        services.AddWebSearchClient();
+
+        using var sp = services.BuildServiceProvider();
+
+        Assert.Equal("fake", sp.GetRequiredService<WebSearchClient>().Provider.Name);
     }
 }
