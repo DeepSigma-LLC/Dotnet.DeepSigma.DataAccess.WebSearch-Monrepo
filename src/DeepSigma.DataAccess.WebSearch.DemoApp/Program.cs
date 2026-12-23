@@ -1,19 +1,23 @@
 ﻿// DeepSigma.DataAccess.WebSearch demo.
 //
 // Shows each package on its own and all of them together:
-//   search   <query>  -> a search provider only   (SearXNG via IWebSearchProvider)
-//   extract  <url>    -> ContentExtraction only   (fetch + extract one page, no SearXNG needed)
+//   search   <query>  -> a search provider only   (IWebSearchProvider: SearXNG, Brave, SerpApi, ...)
+//   extract  <url>    -> ContentExtraction only   (fetch + extract one page, no search provider needed)
 //   pipeline <query>  -> Client                   (search -> fetch -> extract; the default)
+//
+// --provider picks the search provider: searxng (default), brave, serpapi, fallback or merged.
 //
 // Run `dotnet run -- --help` for usage. See README.md in this folder for setup.
 
 using System.Diagnostics;
 using System.Text.RegularExpressions;
 using DeepSigma.DataAccess.WebSearch.Abstraction;
+using DeepSigma.DataAccess.WebSearch.Brave;
 using DeepSigma.DataAccess.WebSearch.Client;
 using DeepSigma.DataAccess.WebSearch.ContentExtraction.Exceptions;
 using DeepSigma.DataAccess.WebSearch.ContentExtraction.Extensions;
 using DeepSigma.DataAccess.WebSearch.Searxng;
+using DeepSigma.DataAccess.WebSearch.SerpApi;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -23,6 +27,7 @@ using Microsoft.Extensions.Logging;
 // ---------------------------------------------------------------------------
 var positional = new List<string>();
 string? searxngOverride = null;
+string? providerOverride = null;
 bool verbose = false;
 
 for (int i = 0; i < args.Length; i++)
@@ -38,6 +43,10 @@ for (int i = 0; i < args.Length; i++)
         case "--searxng":
             if (i + 1 >= args.Length) { PrintError("--searxng needs a URL, e.g. --searxng http://localhost:8080"); return 2; }
             searxngOverride = args[++i];
+            break;
+        case "--provider" or "-p":
+            if (i + 1 >= args.Length) { PrintError("--provider needs a name: searxng, brave, serpapi, fallback or merged"); return 2; }
+            providerOverride = args[++i].ToLowerInvariant();
             break;
         default:
             positional.Add(args[i]);
@@ -67,7 +76,8 @@ input = input.Trim();
 
 // ---------------------------------------------------------------------------
 // 2. Configuration: appsettings.json, then environment variables
-//    (e.g. SearXNG__BaseUri=http://myhost:8080), then --searxng
+//    (e.g. SearXNG__BaseUri=http://myhost:8080), then the command line.
+//    API keys: BRAVE_API_KEY / SERPAPI_API_KEY (or Brave__ApiKey / SerpApi__ApiKey).
 // ---------------------------------------------------------------------------
 IConfiguration config = new ConfigurationBuilder()
     .SetBasePath(AppContext.BaseDirectory)
@@ -95,6 +105,30 @@ searxngOptions.UserAgent ??= "DeepSigma.WebSearch.DemoApp/1.0";
 var searchOptions = new WebSearchOptions { Language = config["Search:Language"] ?? "en" };
 int maxConcurrency = config.GetValue("Search:MaxConcurrency", WebSearchClient.DefaultMaxConcurrency);
 
+string? braveKey = config["Brave:ApiKey"] ?? config["BRAVE_API_KEY"];
+string? serpApiKey = config["SerpApi:ApiKey"] ?? config["SERPAPI_API_KEY"];
+
+// Providers that can run: SearXNG always; Brave and SerpApi only with an API key.
+var available = new List<string> { SearxngClient.ProviderName };
+if (!string.IsNullOrWhiteSpace(braveKey)) available.Add(BraveSearchAPI.ProviderName);
+if (!string.IsNullOrWhiteSpace(serpApiKey)) available.Add(SerpApiAPI.ProviderName);
+
+string providerChoice = providerOverride ?? config["WebSearch:Provider"] ?? SearxngClient.ProviderName;
+// The providers that "fallback" and "merged" combine, in order, limited to the available ones.
+string[] combined = [.. (config.GetSection("WebSearch:Combine").Get<string[]>() ?? ["brave", "serpapi", "searxng"])
+    .Where(available.Contains)];
+
+if (providerChoice is not ("fallback" or "merged") && !available.Contains(providerChoice))
+{
+    PrintError(providerChoice switch
+    {
+        "brave" => "The brave provider needs an API key: set BRAVE_API_KEY.",
+        "serpapi" => "The serpapi provider needs an API key: set SERPAPI_API_KEY.",
+        _ => $"Unknown provider '{providerChoice}'. Use searxng, brave, serpapi, fallback or merged.",
+    });
+    return 2;
+}
+
 // ---------------------------------------------------------------------------
 // 3. Services: one registration call per package
 // ---------------------------------------------------------------------------
@@ -104,8 +138,20 @@ services.AddLogging(b => b
     .SetMinimumLevel(verbose ? LogLevel.Information : LogLevel.None));
 
 services.AddSearxng(searxngOptions);                                                 // Searxng: IWebSearchProvider "searxng"
+if (available.Contains(BraveSearchAPI.ProviderName))
+    services.AddBraveSearch(o => o.ApiKey = braveKey);                               // Brave: IWebSearchProvider "brave"
+if (available.Contains(SerpApiAPI.ProviderName))
+    services.AddSerpApi(o => o.ApiKey = serpApiKey);                                 // SerpApi: IWebSearchProvider "serpapi"
 services.AddWebPageDataExtraction(o => o.UserAgent = searxngOptions.UserAgent!);    // ContentExtraction: IPageFetcher + IContentExtractor
 services.AddWebSearchClient();                                                      // Client: WebSearchClient
+
+// Choose the default IWebSearchProvider (Client package helpers; providers are keyed by name).
+switch (providerChoice)
+{
+    case "fallback": services.AddFallbackSearchProvider(combined); break;
+    case "merged": services.AddMergedSearchProvider(combined); break;
+    default: services.UseWebSearchProvider(providerChoice); break;
+}
 
 await using var provider = services.BuildServiceProvider();
 
@@ -142,7 +188,7 @@ catch (OperationCanceledException) when (ct.IsCancellationRequested)
 async Task<int> RunSearchAsync(string query)
 {
     var search = provider.GetRequiredService<IWebSearchProvider>();
-    PrintHeader($"search: \"{query}\"", $"IWebSearchProvider '{search.Name}' -> SearXNG at {searxngOptions.BaseUri}");
+    PrintHeader($"search: \"{query}\"", $"IWebSearchProvider {DescribeProvider()}");
 
     IReadOnlyList<SearchHit> hits = await search.SearchAsync(query, searchOptions, ct);
     if (hits.Count == 0)
@@ -155,7 +201,7 @@ async Task<int> RunSearchAsync(string query)
     {
         Console.WriteLine($"{hit.Rank,2}. {hit.Title ?? "(no title)"}");
         Console.WriteLine($"    {hit.Url}");
-        Console.WriteLine($"    engine: {hit.Engine}   score: {hit.Score:0.00}");
+        Console.WriteLine($"    provider: {hit.Provider}{(hit.Engine is null ? "" : $"   engine: {hit.Engine}")}{(hit.Score is null ? "" : $"   score: {hit.Score:0.00}")}");
         if (!string.IsNullOrWhiteSpace(hit.Snippet))
             Console.WriteLine($"    {Truncate(hit.Snippet, 160)}");
         Console.WriteLine();
@@ -206,7 +252,7 @@ async Task<int> RunPipelineAsync(string query)
 {
     var client = provider.GetRequiredService<WebSearchClient>();
     PrintHeader($"pipeline: \"{query}\"",
-        $"Client -> '{client.Provider.Name}' (SearXNG at {searxngOptions.BaseUri}) -> ContentExtraction, up to {maxConcurrency} pages in parallel");
+        $"Client -> {DescribeProvider()} -> ContentExtraction, up to {maxConcurrency} pages in parallel");
 
     var stopwatch = Stopwatch.StartNew();
     WebSearchResponse response = await client.SearchAndExtractAsync(query, searchOptions, maxConcurrency, ct);
@@ -245,8 +291,8 @@ void PrintContent(ExtractedContent c, SearchHit? hit, string label, int excerptL
 {
     WriteColored(label, ConsoleColor.Cyan);
     Console.WriteLine($"    URL:       {c.Url}");
-    if (hit?.Engine is { } engine)
-        Console.WriteLine($"    Engine:    {engine} (score {hit.Score:0.00})");
+    if (hit is not null)
+        Console.WriteLine($"    Provider:  {hit.Provider}{(hit.Engine is null ? "" : $" / {hit.Engine}")}{(hit.Score is null ? "" : $" (score {hit.Score:0.00})")}");
     if (!string.IsNullOrWhiteSpace(c.Byline))
         Console.WriteLine($"    Byline:    {c.Byline}");
     if (!string.IsNullOrWhiteSpace(c.Language))
@@ -267,10 +313,17 @@ void PrintSearchError(WebSearchException ex)
     PrintError(ex.Message);
     string hint = ex switch
     {
-        ProviderUnavailableException => $"Is SearXNG running at {searxngOptions.BaseUri}? Start it from the repo root with: docker compose up -d",
+        ProviderUnavailableException when ex.Provider == SearxngClient.ProviderName =>
+            $"Is SearXNG running at {searxngOptions.BaseUri}? Start it from the repo root with: docker compose up -d",
+        ProviderUnavailableException => $"{ex.Provider} is unreachable; try again later or use --provider fallback.",
         ProviderConfigurationException => "Use this repo's SearXNG (docker compose up -d), or fix the instance's settings.yml.",
-        RateLimitedException limited => $"Wait {(limited.RetryAfter is { } wait ? $"{wait.TotalSeconds:0}s" : "a little")} and try again.",
-        AuthenticationFailedException => "Check the provider's credentials.",
+        RateLimitedException limited => $"Wait {(limited.RetryAfter is { } wait ? $"{wait.TotalSeconds:0}s" : "a little")} and try again, or use --provider fallback.",
+        AuthenticationFailedException => ex.Provider switch
+        {
+            "brave" => "Check BRAVE_API_KEY.",
+            "serpapi" => "Check SERPAPI_API_KEY.",
+            _ => "Check the provider's credentials.",
+        },
         QuotaExceededException => "The provider's quota is used up; wait for it to reset or use another provider.",
         InvalidSearchRequestException => "Check the query and options.",
         ProviderResponseException => "Re-run with --verbose to see the response details.",
@@ -280,10 +333,22 @@ void PrintSearchError(WebSearchException ex)
 
 void PrintNoResultsHint()
 {
-    PrintError("SearXNG answered but returned no results.");
-    Console.WriteLine("  Its upstream engines are probably blocking automated requests (CAPTCHAs / rate limits).");
-    Console.WriteLine("  Wait a few minutes, or enable another engine in searxng/settings.yml. See Troubleshooting in the root README.");
+    PrintError($"The search succeeded but returned no results ({providerChoice}).");
+    if (providerChoice == SearxngClient.ProviderName)
+    {
+        Console.WriteLine("  SearXNG's upstream engines are probably blocking automated requests (CAPTCHAs / rate limits).");
+        Console.WriteLine("  Wait a few minutes, or enable another engine in searxng/settings.yml. See Troubleshooting in the root README.");
+    }
+    if (available.Count > 1 && providerChoice is not "fallback")
+        Console.WriteLine($"  Try --provider fallback to fall back across: {string.Join(", ", combined)}.");
 }
+
+string DescribeProvider() => providerChoice switch
+{
+    "searxng" => $"'searxng' (SearXNG at {searxngOptions.BaseUri})",
+    "fallback" or "merged" => $"'{providerChoice}' over {string.Join(" -> ", combined)}",
+    _ => $"'{providerChoice}'",
+};
 
 static void PrintHeader(string title, string detail)
 {
@@ -318,11 +383,15 @@ static void PrintUsage()
 
         Modes:
           pipeline <query>   Search, fetch and extract every result (Client package). Default.
-          search   <query>   Search only; list result URLs (Searxng package via IWebSearchProvider).
+          search   <query>   Search only; list result URLs (a provider via IWebSearchProvider).
           extract  <url>     Fetch and extract a single page (ContentExtraction package).
-                             Needs no SearXNG.
+                             Needs no search provider.
 
         Options:
+          -p, --provider <name>
+                             Search provider: searxng (default), brave, serpapi, fallback, merged.
+                             brave needs BRAVE_API_KEY; serpapi needs SERPAPI_API_KEY.
+                             fallback/merged combine the available providers (WebSearch:Combine).
           --searxng <url>    SearXNG base URL (default: appsettings.json, then http://localhost:8080)
           -v, --verbose      Show library log output
           -h, --help         Show this help
@@ -330,6 +399,8 @@ static void PrintUsage()
         Examples:
           dotnet run -- "open source software"
           dotnet run -- search "dotnet 11 release"
+          dotnet run -- --provider brave "open source software"
+          dotnet run -- --provider fallback search "climate research"
           dotnet run -- extract https://en.wikipedia.org/wiki/Web_scraping
 
         If no query is given, you are prompted for one.

@@ -29,30 +29,63 @@ The [demo app](src/DeepSigma.DataAccess.WebSearch.DemoApp) also has `search` and
 |---|---|---|
 | [**Abstraction**](src/DeepSigma.DataAccess.WebSearch.Abstraction) | [![NuGet](https://img.shields.io/nuget/v/DeepSigma.DataAccess.WebSearch.Abstraction)](https://www.nuget.org/packages/DeepSigma.DataAccess.WebSearch.Abstraction) | Interfaces (`IWebSearchProvider`, `IPageFetcher`, `IContentExtractor`), shared models and options, and the error family every provider uses. No dependencies. |
 | [**Searxng**](src/DeepSigma.DataAccess.WebSearch.Searxng) | [![NuGet](https://img.shields.io/nuget/v/DeepSigma.DataAccess.WebSearch.Searxng)](https://www.nuget.org/packages/DeepSigma.DataAccess.WebSearch.Searxng) | Typed SearXNG client plus an `IWebSearchProvider` adapter. (Formerly `UrlRetriever`.) |
+| [**Brave**](src/DeepSigma.DataAccess.WebSearch.Brave) | [![NuGet](https://img.shields.io/nuget/v/DeepSigma.DataAccess.WebSearch.Brave)](https://www.nuget.org/packages/DeepSigma.DataAccess.WebSearch.Brave) | Typed Brave Search API client (web, news, videos, images, suggest, spellcheck) plus an `IWebSearchProvider` adapter. |
+| [**SerpApi**](src/DeepSigma.DataAccess.WebSearch.SerpApi) | [![NuGet](https://img.shields.io/nuget/v/DeepSigma.DataAccess.WebSearch.SerpApi)](https://www.nuget.org/packages/DeepSigma.DataAccess.WebSearch.SerpApi) | Typed SerpApi client (Google and other engines, account, locations) plus an `IWebSearchProvider` adapter. |
 | [**ContentExtraction**](src/DeepSigma.DataAccess.WebSearch.ContentExtraction) | [![NuGet](https://img.shields.io/nuget/v/DeepSigma.DataAccess.WebSearch.ContentExtraction)](https://www.nuget.org/packages/DeepSigma.DataAccess.WebSearch.ContentExtraction) | HTML fetchers (HTTP, headless Playwright) and content extractors (SmartReader, AngleSharp). |
 | [**Client**](src/DeepSigma.DataAccess.WebSearch.Client) | [![NuGet](https://img.shields.io/nuget/v/DeepSigma.DataAccess.WebSearch.Client)](https://www.nuget.org/packages/DeepSigma.DataAccess.WebSearch.Client) | `WebSearchClient`: search → fetch → extract in one call, with any provider. Plus `FallbackSearchProvider` and `MergedSearchProvider` for combining providers. |
 
 Each package works on its own. Its README (also what ships on NuGet) starts with a **Getting Started** section:
 prerequisites, install, and a quick start you can paste into a console app, followed by the full API docs.
-Only `Searxng` (and therefore the end-to-end setup that uses it) needs a SearXNG instance.
+Only `Searxng` needs a running SearXNG instance; `Brave` and `SerpApi` need an API key.
+
+## Search providers
+
+All three implement `IWebSearchProvider` and accept the same `WebSearchOptions`, so they are interchangeable;
+combine them with `FallbackSearchProvider` (first useful answer) or `MergedSearchProvider` (all at once, de-duplicated).
+
+| | SearXNG | Brave | SerpApi |
+|---|---|---|---|
+| Package | `Searxng` | `Brave` | `SerpApi` |
+| What it is | Self-hosted metasearch (queries Bing, DuckDuckGo, ... for you) | Brave's own web index | Scrapes Google (and other engines) for you |
+| Needs | A SearXNG instance (`docker compose up -d`) | API key (`BRAVE_API_KEY`) | API key (`SERPAPI_API_KEY`) |
+| Cost | Free | Paid per request; monthly free credit | Paid per search; free plan with 250 searches/month |
+| Reliability | Upstream engines may CAPTCHA or rate-limit you | High | High |
+| `Page` | `pageno` | `offset` (max 10 pages) | `start` |
+| `ResultsPerPage` | Not supported | `count` (max 20) | `num` |
+| `Language` / `Country` | `language` (`en-US`) | `search_lang` / `country` | `hl` / `gl` |
+| `SafeSearch` | 0 / 1 / 2 | off / moderate / strict | off / active |
+| `TimeRange` | `time_range` | `freshness` | `tbs=qdr:*` (Google only) |
+| Provider extras | `SearxngSearchOptions` (engines, categories) | `BraveSearchOptions` | `SerpApiSearchOptions` (engine, location, device) |
+| DI | `AddSearxng(...)` → `"searxng"` | `AddBraveSearch(...)` → `"brave"` | `AddSerpApi(...)` → `"serpapi"` |
+
+Pricing changes; check each provider's pricing page. Each package's README has the full mapping and error details.
+
+```csharp
+services.AddSearxng(o => o.BaseUri = new Uri("http://localhost:8080"));
+services.AddBraveSearch(o => o.ApiKey = Environment.GetEnvironmentVariable("BRAVE_API_KEY"));
+services.AddSerpApi(o => o.ApiKey = Environment.GetEnvironmentVariable("SERPAPI_API_KEY"));
+
+services.UseWebSearchProvider("brave");                        // pick one by name, e.g. from configuration
+// services.AddFallbackSearchProvider("brave", "searxng");    // or Brave first, SearXNG when Brave fails
+// services.AddMergedSearchProvider("brave", "searxng");      // or both, merged
+```
 
 ## How it fits together
 
 ```mermaid
 flowchart LR
     App["Your app"] --> Client["Client<br/>WebSearchClient"]
-    Client -->|IWebSearchProvider| Url["Searxng<br/>SearxngSearchProvider"]
+    Client -->|IWebSearchProvider| Url["Searxng / Brave / SerpApi<br/>or Fallback / Merged"]
     Client -->|IPageFetcher| Fetch["ContentExtraction<br/>HttpWebPageFetcher / PlaywrightWebPageFetcher"]
     Client -->|IContentExtractor| Extract["ContentExtraction<br/>SmartReader / AngleSharp extractors"]
-    Url --> SearXNG[("SearXNG<br/>localhost:8080")]
     Url -.implements.-> Abs["Abstraction"]
     Fetch -.implements.-> Abs
     Extract -.implements.-> Abs
     Client -.depends on.-> Abs
 ```
 
-`Client` depends only on `Abstraction`; `Searxng` and `ContentExtraction` are the default implementations. Any
-`IWebSearchProvider` can take SearXNG's place, and `FallbackSearchProvider` / `MergedSearchProvider` combine several.
+`Client` depends only on `Abstraction`. Any `IWebSearchProvider` works; `FallbackSearchProvider` and
+`MergedSearchProvider` combine several.
 
 ## Quick start
 
@@ -103,6 +136,8 @@ You need a running SearXNG instance with JSON output enabled; see [Running SearX
 │   ├── Directory.Build.props             # packaging settings (icon, README, XML docs)
 │   ├── DeepSigma.DataAccess.WebSearch.Abstraction/
 │   ├── DeepSigma.DataAccess.WebSearch.Searxng/
+│   ├── DeepSigma.DataAccess.WebSearch.Brave/
+│   ├── DeepSigma.DataAccess.WebSearch.SerpApi/
 │   ├── DeepSigma.DataAccess.WebSearch.ContentExtraction/
 │   ├── DeepSigma.DataAccess.WebSearch.Client/
 │   └── DeepSigma.DataAccess.WebSearch.DemoApp/   # console demo (not packaged)
@@ -110,6 +145,8 @@ You need a running SearXNG instance with JSON output enabled; see [Running SearX
     ├── Directory.Build.props             # shared test packages (xUnit v3, coverlet)
     ├── DeepSigma.DataAccess.WebSearch.Abstraction.Tests/
     ├── DeepSigma.DataAccess.WebSearch.Searxng.Tests/
+    ├── DeepSigma.DataAccess.WebSearch.Brave.Tests/
+    ├── DeepSigma.DataAccess.WebSearch.SerpApi.Tests/
     ├── DeepSigma.DataAccess.WebSearch.ContentExtraction.Tests/
     └── DeepSigma.DataAccess.WebSearch.Client.Tests/
 ```
@@ -141,7 +178,8 @@ Stop it with `docker compose down`.
 
 ### Live tests
 
-The `Searxng` live test hits the local SearXNG instance and skips automatically when it is not running:
+Live tests call the real services and skip automatically when they can't: the `Searxng` one needs the local
+SearXNG instance; the `Brave` and `SerpApi` ones need `BRAVE_API_KEY` / `SERPAPI_API_KEY` (SerpApi bills per search):
 
 ```shell
 dotnet test --filter-trait "Category=Live"
@@ -151,7 +189,9 @@ dotnet test --filter-trait "Category=Live"
 
 ```shell
 dotnet run --project src/DeepSigma.DataAccess.WebSearch.DemoApp -- "open source software"          # Client pipeline
-dotnet run --project src/DeepSigma.DataAccess.WebSearch.DemoApp -- search "open source software"   # Searxng only
+dotnet run --project src/DeepSigma.DataAccess.WebSearch.DemoApp -- search "open source software"   # search provider only
+dotnet run --project src/DeepSigma.DataAccess.WebSearch.DemoApp -- --provider brave "open source software"  # needs BRAVE_API_KEY
+dotnet run --project src/DeepSigma.DataAccess.WebSearch.DemoApp -- --provider fallback "open source software"  # brave -> serpapi -> searxng
 dotnet run --project src/DeepSigma.DataAccess.WebSearch.DemoApp -- extract https://en.wikipedia.org/wiki/Web_scraping  # ContentExtraction only
 ```
 
