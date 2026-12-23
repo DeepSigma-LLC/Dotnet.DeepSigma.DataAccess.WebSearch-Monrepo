@@ -1,0 +1,17 @@
+{
+  "searchParameters": { "q": "apple inc", "gl": "us", "hl": "en", "type": "videos", "num": 10, "engine": "google" },
+  "videos": [
+    {
+      "title": "The rise of Apple",
+      "link": "https://www.youtube.com/watch?v=example123",
+      "snippet": "How Apple became one of the most valuable companies in the world.",
+      "imageUrl": "https://i.ytimg.com/vi/example123/mqdefault.jpg",
+      "duration": "12:04",
+      "source": "YouTube",
+      "channel": "Example Channel",
+      "date": "Jan 5, 2024",
+      "position": 1
+    }
+  ],
+  "credits": 1
+}

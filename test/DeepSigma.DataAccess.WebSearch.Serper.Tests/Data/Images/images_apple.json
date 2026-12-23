@@ -1,0 +1,20 @@
+{
+  "searchParameters": { "q": "apple inc", "gl": "us", "hl": "en", "type": "images", "num": 10, "engine": "google" },
+  "images": [
+    {
+      "title": "Apple Inc. - Wikipedia",
+      "imageUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/f/fa/Apple_logo_black.svg/1200px-Apple_logo_black.svg.png",
+      "imageWidth": 1200,
+      "imageHeight": 1427,
+      "thumbnailUrl": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcR&s",
+      "thumbnailWidth": 205,
+      "thumbnailHeight": 244,
+      "source": "Wikipedia",
+      "domain": "en.wikipedia.org",
+      "link": "https://en.wikipedia.org/wiki/Apple_Inc.",
+      "googleUrl": "https://www.google.com/imgres?imgurl=https%3A%2F%2Fupload.wikimedia.org",
+      "position": 1
+    }
+  ],
+  "credits": 1
+}

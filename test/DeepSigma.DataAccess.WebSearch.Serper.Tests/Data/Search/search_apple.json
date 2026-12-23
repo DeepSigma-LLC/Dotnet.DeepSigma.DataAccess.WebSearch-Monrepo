@@ -1,0 +1,104 @@
+{
+  "searchParameters": {
+    "q": "apple inc",
+    "gl": "us",
+    "hl": "en",
+    "type": "search",
+    "engine": "google"
+  },
+  "knowledgeGraph": {
+    "title": "Apple",
+    "type": "Technology company",
+    "website": "http://www.apple.com/",
+    "imageUrl": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQwGQRv5TjjkycpctY66mOg_e2-npacrmjAb6_jAWhzlzkFE3OTjxyzbA&s=0",
+    "description": "Apple Inc. is an American multinational technology company specializing in consumer electronics, software and online services headquartered in Cupertino, California, United States.",
+    "descriptionSource": "Wikipedia",
+    "descriptionLink": "https://en.wikipedia.org/wiki/Apple_Inc.",
+    "attributes": {
+      "Customer service": "1 (800) 275-2273",
+      "CEO": "Tim Cook (Aug 24, 2011–)",
+      "Founded": "April 1, 1976, Los Altos, CA",
+      "Founders": "Steve Jobs, Steve Wozniak, and Ronald Wayne",
+      "Headquarters": "Cupertino, CA"
+    }
+  },
+  "answerBox": {
+    "title": "Apple Inc. - Wikipedia",
+    "snippet": "Apple Inc. is an American multinational technology company headquartered in Cupertino, California.",
+    "snippetHighlighted": ["American multinational technology company"],
+    "link": "https://en.wikipedia.org/wiki/Apple_Inc."
+  },
+  "organic": [
+    {
+      "title": "Apple",
+      "link": "https://www.apple.com/",
+      "snippet": "Discover the innovative world of Apple and shop everything iPhone, iPad, Apple Watch, Mac, and Apple TV, plus explore accessories, entertainment, ...",
+      "sitelinks": [
+        { "title": "Support", "link": "https://support.apple.com/" },
+        { "title": "iPhone", "link": "https://www.apple.com/iphone/" },
+        { "title": "Apple makes business better.", "link": "https://www.apple.com/business/" },
+        { "title": "Mac", "link": "https://www.apple.com/mac/" }
+      ],
+      "position": 1
+    },
+    {
+      "title": "Apple Inc. - Wikipedia",
+      "link": "https://en.wikipedia.org/wiki/Apple_Inc.",
+      "snippet": "Apple Inc. is an American multinational technology company headquartered in Cupertino, California, in Silicon Valley.",
+      "attributes": {
+        "Products": "AirPods; Apple Watch; iPad; iPhone; Mac; Full list",
+        "Founders": "Steve Jobs; Steve Wozniak; Ronald Wayne; Mike Markkula"
+      },
+      "sitelinks": [
+        { "title": "History", "link": "https://en.wikipedia.org/wiki/History_of_Apple_Inc." },
+        { "title": "Timeline of Apple Inc. products", "link": "https://en.wikipedia.org/wiki/Timeline_of_Apple_Inc._products" }
+      ],
+      "position": 2
+    },
+    {
+      "title": "Apple Inc. (AAPL) Stock Price, News, Quote & History",
+      "link": "https://finance.yahoo.com/quote/AAPL/",
+      "snippet": "Find the latest Apple Inc. (AAPL) stock quote, history, news and other vital information to help you with your stock trading and investing.",
+      "date": "Mar 3, 2024",
+      "position": 3
+    },
+    {
+      "title": "Apple Inc. | History, Products, Headquarters, & Facts",
+      "link": "https://www.britannica.com/topic/Apple-Inc",
+      "snippet": "Apple Inc., American manufacturer of personal computers, smartphones, tablet computers, computer peripherals, and computer software.",
+      "date": "3 days ago",
+      "rating": 4.6,
+      "ratingCount": 1234,
+      "position": 4
+    }
+  ],
+  "topStories": [
+    {
+      "title": "Apple unveils new MacBook Pro",
+      "link": "https://www.example-news.test/apple-macbook-pro",
+      "source": "Example News",
+      "date": "2 hours ago",
+      "imageUrl": "data:image/jpeg;base64,/9j/4AAQSkZJRg"
+    }
+  ],
+  "peopleAlsoAsk": [
+    {
+      "question": "What does Apple Inc mean?",
+      "snippet": "Apple Inc., formerly Apple Computer, Inc., is a multinational corporation that creates consumer electronics, personal computers, servers, and computer software, and is a digital distributor of media content.",
+      "title": "What is Apple Inc.? | Definition from TechTarget",
+      "link": "https://www.techtarget.com/searchmobilecomputing/definition/Apple"
+    },
+    {
+      "question": "Who owns Apple Inc?",
+      "snippet": "Apple is a publicly traded company; its largest shareholders are institutional investors.",
+      "title": "Who Owns Apple?",
+      "link": "https://www.investopedia.com/articles/insights/who-owns-apple.asp"
+    }
+  ],
+  "relatedSearches": [
+    { "query": "Apple Inc full form" },
+    { "query": "Apple company history" },
+    { "query": "Apple Inc stock" }
+  ],
+  "credits": 1
+}

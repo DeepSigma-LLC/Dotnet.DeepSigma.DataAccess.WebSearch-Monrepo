@@ -1,0 +1,23 @@
+{
+  "searchParameters": { "q": "apple inc", "gl": "us", "hl": "en", "type": "news", "engine": "google" },
+  "news": [
+    {
+      "title": "Apple reports record quarterly revenue",
+      "link": "https://www.example-news.test/apple-record-revenue",
+      "snippet": "Apple said revenue rose on strong iPhone and services sales.",
+      "date": "2 weeks ago",
+      "source": "Example News",
+      "imageUrl": "data:image/jpeg;base64,/9j/4AAQSkZJRg",
+      "position": 1
+    },
+    {
+      "title": "Apple shares climb after product event",
+      "link": "https://www.example-markets.test/apple-shares",
+      "snippet": "Shares of Apple rose after the company announced new devices.",
+      "date": "1 day ago",
+      "source": "Example Markets",
+      "position": 2
+    }
+  ],
+  "credits": 1
+}

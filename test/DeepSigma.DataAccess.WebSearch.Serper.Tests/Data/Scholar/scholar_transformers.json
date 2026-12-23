@@ -1,0 +1,16 @@
+{
+  "searchParameters": { "q": "attention is all you need", "gl": "us", "hl": "en", "type": "scholar", "engine": "google" },
+  "organic": [
+    {
+      "title": "Attention is all you need",
+      "link": "https://proceedings.neurips.cc/paper/2017/hash/3f5ee243547dee91fbd053c1c4a845aa-Abstract.html",
+      "publicationInfo": "A Vaswani, N Shazeer, N Parmar… - Advances in neural …, 2017 - proceedings.neurips.cc",
+      "snippet": "The dominant sequence transduction models are based on complex recurrent or convolutional neural networks …",
+      "year": 2017,
+      "citedBy": 150000,
+      "pdfUrl": "https://proceedings.neurips.cc/paper/2017/file/3f5ee243547dee91fbd053c1c4a845aa-Paper.pdf",
+      "id": "5Gohgn6QFikJ"
+    }
+  ],
+  "credits": 1
+}
