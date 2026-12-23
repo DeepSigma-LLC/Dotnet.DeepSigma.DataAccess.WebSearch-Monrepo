@@ -1,0 +1,30 @@
+{
+  "searchParameters": { "q": "coffee", "gl": "us", "hl": "en", "type": "places", "location": "Austin, Texas, United States", "engine": "google" },
+  "places": [
+    {
+      "position": 1,
+      "title": "Example Coffee Roasters",
+      "address": "123 Congress Ave, Austin, TX 78701",
+      "latitude": 30.2672,
+      "longitude": -97.7431,
+      "rating": 4.7,
+      "ratingCount": 1520,
+      "category": "Coffee shop",
+      "phoneNumber": "(512) 555-0100",
+      "website": "https://example-coffee.test/",
+      "cid": "1234567890123456789"
+    },
+    {
+      "position": 2,
+      "title": "Second Example Cafe",
+      "address": "456 South Lamar Blvd, Austin, TX 78704",
+      "latitude": 30.2531,
+      "longitude": -97.7647,
+      "rating": 4.5,
+      "ratingCount": 812,
+      "category": "Cafe",
+      "cid": 9876543210987654321
+    }
+  ],
+  "credits": 1
+}

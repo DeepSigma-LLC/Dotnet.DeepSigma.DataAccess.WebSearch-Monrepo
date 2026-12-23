@@ -1,0 +1,28 @@
+{
+  "searchParameters": { "q": "wireless headphones", "gl": "us", "hl": "en", "type": "shopping", "engine": "google" },
+  "shopping": [
+    {
+      "title": "Example Wireless Headphones",
+      "source": "Example Store",
+      "link": "https://www.google.com/shopping/product/1234567890",
+      "price": "$104.97",
+      "delivery": "Free delivery",
+      "imageUrl": "https://encrypted-tbn1.gstatic.com/shopping?q=tbn:ANd9GcS",
+      "rating": 4.6,
+      "ratingCount": 3200,
+      "offers": "50+",
+      "productId": "1234567890",
+      "position": 1
+    },
+    {
+      "title": "Another Pair of Headphones",
+      "source": "Another Store",
+      "link": "https://www.google.com/shopping/product/2345678901",
+      "price": "$49.99",
+      "offers": 12,
+      "productId": 2345678901,
+      "position": 2
+    }
+  ],
+  "credits": 2
+}

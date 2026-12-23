@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\DeepSigma.DataAccess.WebSearch.Serper\DeepSigma.DataAccess.WebSearch.Serper.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="Data\**\*.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="Data\**\*.md" CopyToOutputDirectory="Never" />
+  </ItemGroup>
+
+</Project>

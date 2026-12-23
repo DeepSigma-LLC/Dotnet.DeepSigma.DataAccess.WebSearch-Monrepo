@@ -1,0 +1,10 @@
+{
+  "searchParameters": { "q": "apple", "gl": "us", "hl": "en", "type": "autocomplete", "engine": "google" },
+  "suggestions": [
+    { "value": "apple" },
+    { "value": "apple store" },
+    { "value": "apple id" },
+    { "value": "apple tv" }
+  ],
+  "credits": 1
+}
