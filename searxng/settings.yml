@@ -15,6 +15,12 @@ search:
     - json
 
 engines:
+  # Bing ships disabled by default, but it is currently the most reliable
+  # general engine for automated/local use (DuckDuckGo, Startpage and Brave
+  # frequently answer with CAPTCHAs or rate limits).
+  - name: bing
+    disabled: false
+
   # Disabled because they are slow, unreliable or frequently error out and add
   # noise to results/warnings during local testing.
   - name: ahmia
