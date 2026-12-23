@@ -5,7 +5,7 @@ It has one mode per package, so you can watch each piece on its own before runni
 
 | Mode | Package it demonstrates | Needs a search provider? |
 |---|---|---|
-| `search <query>` | A search provider ([Searxng](../DeepSigma.DataAccess.WebSearch.Searxng), [Brave](../DeepSigma.DataAccess.WebSearch.Brave) or [SerpApi](../DeepSigma.DataAccess.WebSearch.SerpApi)) through `IWebSearchProvider` | Yes |
+| `search <query>` | A search provider ([Searxng](../DeepSigma.DataAccess.WebSearch.Searxng), [Brave](../DeepSigma.DataAccess.WebSearch.Brave), [SerpApi](../DeepSigma.DataAccess.WebSearch.SerpApi), [Serper](../DeepSigma.DataAccess.WebSearch.Serper) or [Tavily](../DeepSigma.DataAccess.WebSearch.Tavily)) through `IWebSearchProvider` | Yes |
 | `extract <url>` | [ContentExtraction](../DeepSigma.DataAccess.WebSearch.ContentExtraction): fetch one page and extract its article text | No |
 | `pipeline <query>` *(default)* | [Client](../DeepSigma.DataAccess.WebSearch.Client): search → fetch every result in parallel → extract | Yes |
 
@@ -15,8 +15,10 @@ It has one mode per package, so you can watch each piece on its own before runni
 |---|---|---|
 | `searxng` *(default)* | Local SearXNG | `docker compose up -d` |
 | `brave` | Brave Search API | `BRAVE_API_KEY` |
-| `serpapi` | SerpApi (Google) | `SERPAPI_API_KEY` (billed per search) |
-| `fallback` | `FallbackSearchProvider`: tries brave → serpapi → searxng, skipping ones without a key | at least one of the above |
+| `serpapi` | SerpApi (serpapi.com) | `SERPAPI_API_KEY` (billed per search) |
+| `serper` | Serper (serper.dev) | `SERPER_API_KEY` (credits) |
+| `tavily` | Tavily | `TAVILY_API_KEY` (credits) |
+| `fallback` | `FallbackSearchProvider`: tries brave → serper → tavily → serpapi → searxng, skipping ones without a key | at least one of the above |
 | `merged` | `MergedSearchProvider`: searches all available at once and merges the results | at least one of the above |
 
 The code is meant to be read: [Program.cs](Program.cs) is a single file, and each mode is one short method that uses only that package's public API.
@@ -135,14 +137,14 @@ dotnet run -- "open source software"
 ## Options and configuration
 
 ```text
--p, --provider <name>   searxng (default), brave, serpapi, fallback or merged
+-p, --provider <name>   searxng (default), brave, serpapi, serper, tavily, fallback or merged
 --searxng <url>         SearXNG base URL
 -v, --verbose           Show library log output (retries, fallbacks, HTTP calls, per-URL failures)
 -h, --help              Show usage
 ```
 
-API keys come from the `BRAVE_API_KEY` and `SERPAPI_API_KEY` environment variables (or `Brave__ApiKey` /
-`SerpApi__ApiKey`). A provider without a key isn't registered, and `fallback`/`merged` skip it.
+API keys come from the `BRAVE_API_KEY`, `SERPAPI_API_KEY`, `SERPER_API_KEY` and `TAVILY_API_KEY` environment
+variables (or `Brave__ApiKey`, `SerpApi__ApiKey`, `Serper__ApiKey`, `Tavily__ApiKey`). A provider without a key isn't registered, and `fallback`/`merged` skip it.
 
 ```powershell
 $env:BRAVE_API_KEY = "<your key>"
@@ -158,7 +160,7 @@ Settings are read in this order, later ones winning:
 
 ```json
 {
-  "WebSearch": { "Provider": "searxng", "Combine": ["brave", "serpapi", "searxng"] },
+  "WebSearch": { "Provider": "searxng", "Combine": ["brave", "serper", "tavily", "serpapi", "searxng"] },
   "SearXNG": { "BaseUri": "http://localhost:8080", "Timeout": "00:00:10", "UserAgent": "DeepSigma.WebSearch.DemoApp/1.0" },
   "Search":  { "Language": "en", "MaxConcurrency": 8 }
 }
@@ -174,7 +176,7 @@ Settings are read in this order, later ones winning:
 | `SearXNG refused the JSON request (HTTP 403)` | JSON output is disabled on that instance | Use this repo's compose file, or add `json` to `search.formats` in the instance's `settings.yml` |
 | `SearXNG answered but returned no results` | The search engines SearXNG queries are blocking it (CAPTCHAs, rate limits) | Wait a few minutes, or enable another engine; see [Troubleshooting](../../README.md#troubleshooting) in the root README |
 | A result shows `Text: 0 characters` | The page builds its content with JavaScript | Use `PlaywrightWebPageFetcher`; see the [ContentExtraction README](../DeepSigma.DataAccess.WebSearch.ContentExtraction/README.md#javascript-rendered-pages-playwright) |
-| `The brave provider needs an API key` | `--provider brave`/`serpapi` without its key | Set `BRAVE_API_KEY` / `SERPAPI_API_KEY`, or use `--provider fallback` |
+| `The brave provider needs an API key` | An API provider chosen without its key | Set the key the message names, or use `--provider fallback` |
 | `... rejected the API key` | Invalid or expired key | Check the key; the error names the variable to fix |
 | `bind: port is already allocated` on `docker compose up` | Something else is using port 8080 | Stop it, or change the host port in `docker-compose.yml` and pass `--searxng http://localhost:<port>` |
 

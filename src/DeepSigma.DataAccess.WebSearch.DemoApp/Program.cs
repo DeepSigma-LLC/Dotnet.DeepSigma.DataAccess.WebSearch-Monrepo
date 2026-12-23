@@ -1,11 +1,11 @@
 ﻿// DeepSigma.DataAccess.WebSearch demo.
 //
 // Shows each package on its own and all of them together:
-//   search   <query>  -> a search provider only   (IWebSearchProvider: SearXNG, Brave, SerpApi, ...)
+//   search   <query>  -> a search provider only   (IWebSearchProvider: SearXNG, Brave, SerpApi, Serper, Tavily)
 //   extract  <url>    -> ContentExtraction only   (fetch + extract one page, no search provider needed)
 //   pipeline <query>  -> Client                   (search -> fetch -> extract; the default)
 //
-// --provider picks the search provider: searxng (default), brave, serpapi, fallback or merged.
+// --provider picks the search provider: searxng (default), brave, serpapi, serper, tavily, fallback or merged.
 //
 // Run `dotnet run -- --help` for usage. See README.md in this folder for setup.
 
@@ -18,6 +18,8 @@ using DeepSigma.DataAccess.WebSearch.ContentExtraction.Exceptions;
 using DeepSigma.DataAccess.WebSearch.ContentExtraction.Extensions;
 using DeepSigma.DataAccess.WebSearch.Searxng;
 using DeepSigma.DataAccess.WebSearch.SerpApi;
+using DeepSigma.DataAccess.WebSearch.Serper;
+using DeepSigma.DataAccess.WebSearch.Tavily;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -45,7 +47,7 @@ for (int i = 0; i < args.Length; i++)
             searxngOverride = args[++i];
             break;
         case "--provider" or "-p":
-            if (i + 1 >= args.Length) { PrintError("--provider needs a name: searxng, brave, serpapi, fallback or merged"); return 2; }
+            if (i + 1 >= args.Length) { PrintError("--provider needs a name: searxng, brave, serpapi, serper, tavily, fallback or merged"); return 2; }
             providerOverride = args[++i].ToLowerInvariant();
             break;
         default:
@@ -77,7 +79,7 @@ input = input.Trim();
 // ---------------------------------------------------------------------------
 // 2. Configuration: appsettings.json, then environment variables
 //    (e.g. SearXNG__BaseUri=http://myhost:8080), then the command line.
-//    API keys: BRAVE_API_KEY / SERPAPI_API_KEY (or Brave__ApiKey / SerpApi__ApiKey).
+//    API keys: BRAVE_API_KEY, SERPAPI_API_KEY, SERPER_API_KEY, TAVILY_API_KEY (or Brave__ApiKey, ...).
 // ---------------------------------------------------------------------------
 IConfiguration config = new ConfigurationBuilder()
     .SetBasePath(AppContext.BaseDirectory)
@@ -107,15 +109,19 @@ int maxConcurrency = config.GetValue("Search:MaxConcurrency", WebSearchClient.De
 
 string? braveKey = config["Brave:ApiKey"] ?? config["BRAVE_API_KEY"];
 string? serpApiKey = config["SerpApi:ApiKey"] ?? config["SERPAPI_API_KEY"];
+string? serperKey = config["Serper:ApiKey"] ?? config["SERPER_API_KEY"];
+string? tavilyKey = config["Tavily:ApiKey"] ?? config["TAVILY_API_KEY"];
 
-// Providers that can run: SearXNG always; Brave and SerpApi only with an API key.
+// Providers that can run: SearXNG always; the API-based ones only with a key.
 var available = new List<string> { SearxngClient.ProviderName };
 if (!string.IsNullOrWhiteSpace(braveKey)) available.Add(BraveSearchAPI.ProviderName);
 if (!string.IsNullOrWhiteSpace(serpApiKey)) available.Add(SerpApiAPI.ProviderName);
+if (!string.IsNullOrWhiteSpace(serperKey)) available.Add(SerperAPI.ProviderName);
+if (!string.IsNullOrWhiteSpace(tavilyKey)) available.Add(TavilyAPI.ProviderName);
 
 string providerChoice = providerOverride ?? config["WebSearch:Provider"] ?? SearxngClient.ProviderName;
 // The providers that "fallback" and "merged" combine, in order, limited to the available ones.
-string[] combined = [.. (config.GetSection("WebSearch:Combine").Get<string[]>() ?? ["brave", "serpapi", "searxng"])
+string[] combined = [.. (config.GetSection("WebSearch:Combine").Get<string[]>() ?? ["brave", "serper", "tavily", "serpapi", "searxng"])
     .Where(available.Contains)];
 
 if (providerChoice is not ("fallback" or "merged") && !available.Contains(providerChoice))
@@ -124,7 +130,9 @@ if (providerChoice is not ("fallback" or "merged") && !available.Contains(provid
     {
         "brave" => "The brave provider needs an API key: set BRAVE_API_KEY.",
         "serpapi" => "The serpapi provider needs an API key: set SERPAPI_API_KEY.",
-        _ => $"Unknown provider '{providerChoice}'. Use searxng, brave, serpapi, fallback or merged.",
+        "serper" => "The serper provider needs an API key: set SERPER_API_KEY.",
+        "tavily" => "The tavily provider needs an API key: set TAVILY_API_KEY.",
+        _ => $"Unknown provider '{providerChoice}'. Use searxng, brave, serpapi, serper, tavily, fallback or merged.",
     });
     return 2;
 }
@@ -142,6 +150,10 @@ if (available.Contains(BraveSearchAPI.ProviderName))
     services.AddBraveSearch(o => o.ApiKey = braveKey);                               // Brave: IWebSearchProvider "brave"
 if (available.Contains(SerpApiAPI.ProviderName))
     services.AddSerpApi(o => o.ApiKey = serpApiKey);                                 // SerpApi: IWebSearchProvider "serpapi"
+if (available.Contains(SerperAPI.ProviderName))
+    services.AddSerper(o => o.ApiKey = serperKey);                                   // Serper: IWebSearchProvider "serper"
+if (available.Contains(TavilyAPI.ProviderName))
+    services.AddTavily(o => o.ApiKey = tavilyKey);                                   // Tavily: IWebSearchProvider "tavily"
 services.AddWebPageDataExtraction(o => o.UserAgent = searxngOptions.UserAgent!);    // ContentExtraction: IPageFetcher + IContentExtractor
 services.AddWebSearchClient();                                                      // Client: WebSearchClient
 
@@ -322,6 +334,8 @@ void PrintSearchError(WebSearchException ex)
         {
             "brave" => "Check BRAVE_API_KEY.",
             "serpapi" => "Check SERPAPI_API_KEY.",
+            "serper" => "Check SERPER_API_KEY.",
+            "tavily" => "Check TAVILY_API_KEY.",
             _ => "Check the provider's credentials.",
         },
         QuotaExceededException => "The provider's quota is used up; wait for it to reset or use another provider.",
@@ -389,8 +403,9 @@ static void PrintUsage()
 
         Options:
           -p, --provider <name>
-                             Search provider: searxng (default), brave, serpapi, fallback, merged.
-                             brave needs BRAVE_API_KEY; serpapi needs SERPAPI_API_KEY.
+                             Search provider: searxng (default), brave, serpapi, serper, tavily,
+                             fallback, merged. API providers need BRAVE_API_KEY, SERPAPI_API_KEY,
+                             SERPER_API_KEY or TAVILY_API_KEY.
                              fallback/merged combine the available providers (WebSearch:Combine).
           --searxng <url>    SearXNG base URL (default: appsettings.json, then http://localhost:8080)
           -v, --verbose      Show library log output

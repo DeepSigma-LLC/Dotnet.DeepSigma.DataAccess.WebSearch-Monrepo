@@ -31,32 +31,34 @@ The [demo app](src/DeepSigma.DataAccess.WebSearch.DemoApp) also has `search` and
 | [**Searxng**](src/DeepSigma.DataAccess.WebSearch.Searxng) | [![NuGet](https://img.shields.io/nuget/v/DeepSigma.DataAccess.WebSearch.Searxng)](https://www.nuget.org/packages/DeepSigma.DataAccess.WebSearch.Searxng) | Typed SearXNG client plus an `IWebSearchProvider` adapter. (Formerly `UrlRetriever`.) |
 | [**Brave**](src/DeepSigma.DataAccess.WebSearch.Brave) | [![NuGet](https://img.shields.io/nuget/v/DeepSigma.DataAccess.WebSearch.Brave)](https://www.nuget.org/packages/DeepSigma.DataAccess.WebSearch.Brave) | Typed Brave Search API client (web, news, videos, images, suggest, spellcheck) plus an `IWebSearchProvider` adapter. |
 | [**SerpApi**](src/DeepSigma.DataAccess.WebSearch.SerpApi) | [![NuGet](https://img.shields.io/nuget/v/DeepSigma.DataAccess.WebSearch.SerpApi)](https://www.nuget.org/packages/DeepSigma.DataAccess.WebSearch.SerpApi) | Typed SerpApi client (Google and other engines, account, locations) plus an `IWebSearchProvider` adapter. |
+| [**Serper**](src/DeepSigma.DataAccess.WebSearch.Serper) | [![NuGet](https://img.shields.io/nuget/v/DeepSigma.DataAccess.WebSearch.Serper)](https://www.nuget.org/packages/DeepSigma.DataAccess.WebSearch.Serper) | Typed Serper (serper.dev) client for Google search, news, images, videos and more, plus an `IWebSearchProvider` adapter. Not the same service as SerpApi. |
+| [**Tavily**](src/DeepSigma.DataAccess.WebSearch.Tavily) | [![NuGet](https://img.shields.io/nuget/v/DeepSigma.DataAccess.WebSearch.Tavily)](https://www.nuget.org/packages/DeepSigma.DataAccess.WebSearch.Tavily) | Typed Tavily client (search, extract, crawl, map, usage), built for AI agents and RAG, plus an `IWebSearchProvider` adapter. |
 | [**ContentExtraction**](src/DeepSigma.DataAccess.WebSearch.ContentExtraction) | [![NuGet](https://img.shields.io/nuget/v/DeepSigma.DataAccess.WebSearch.ContentExtraction)](https://www.nuget.org/packages/DeepSigma.DataAccess.WebSearch.ContentExtraction) | HTML fetchers (HTTP, headless Playwright) and content extractors (SmartReader, AngleSharp). |
 | [**Client**](src/DeepSigma.DataAccess.WebSearch.Client) | [![NuGet](https://img.shields.io/nuget/v/DeepSigma.DataAccess.WebSearch.Client)](https://www.nuget.org/packages/DeepSigma.DataAccess.WebSearch.Client) | `WebSearchClient`: search → fetch → extract in one call, with any provider. Plus `FallbackSearchProvider` and `MergedSearchProvider` for combining providers. |
 
 Each package works on its own. Its README (also what ships on NuGet) starts with a **Getting Started** section:
 prerequisites, install, and a quick start you can paste into a console app, followed by the full API docs.
-Only `Searxng` needs a running SearXNG instance; `Brave` and `SerpApi` need an API key.
+Only `Searxng` needs a running SearXNG instance; `Brave`, `SerpApi`, `Serper` and `Tavily` need an API key.
 
 ## Search providers
 
-All three implement `IWebSearchProvider` and accept the same `WebSearchOptions`, so they are interchangeable;
+All five implement `IWebSearchProvider` and accept the same `WebSearchOptions`, so they are interchangeable;
 combine them with `FallbackSearchProvider` (first useful answer) or `MergedSearchProvider` (all at once, de-duplicated).
 
-| | SearXNG | Brave | SerpApi |
-|---|---|---|---|
-| Package | `Searxng` | `Brave` | `SerpApi` |
-| What it is | Self-hosted metasearch (queries Bing, DuckDuckGo, ... for you) | Brave's own web index | Scrapes Google (and other engines) for you |
-| Needs | A SearXNG instance (`docker compose up -d`) | API key (`BRAVE_API_KEY`) | API key (`SERPAPI_API_KEY`) |
-| Cost | Free | Paid per request; monthly free credit | Paid per search; free plan with 250 searches/month |
-| Reliability | Upstream engines may CAPTCHA or rate-limit you | High | High |
-| `Page` | `pageno` | `offset` (max 10 pages) | `start` |
-| `ResultsPerPage` | Not supported | `count` (max 20) | `num` |
-| `Language` / `Country` | `language` (`en-US`) | `search_lang` / `country` | `hl` / `gl` |
-| `SafeSearch` | 0 / 1 / 2 | off / moderate / strict | off / active |
-| `TimeRange` | `time_range` | `freshness` | `tbs=qdr:*` (Google only) |
-| Provider extras | `SearxngSearchOptions` (engines, categories) | `BraveSearchOptions` | `SerpApiSearchOptions` (engine, location, device) |
-| DI | `AddSearxng(...)` → `"searxng"` | `AddBraveSearch(...)` → `"brave"` | `AddSerpApi(...)` → `"serpapi"` |
+| | SearXNG | Brave | SerpApi | Serper | Tavily |
+|---|---|---|---|---|---|
+| Package | `Searxng` | `Brave` | `SerpApi` | `Serper` | `Tavily` |
+| What it is | Self-hosted metasearch (queries Bing, DuckDuckGo, ... for you) | Brave's own web index | Google and other engines' results (serpapi.com) | Google results (serper.dev) | Search built for AI agents/RAG, with relevance scores and optional answers |
+| Needs | A SearXNG instance (`docker compose up -d`) | `BRAVE_API_KEY` | `SERPAPI_API_KEY` | `SERPER_API_KEY` | `TAVILY_API_KEY` |
+| Cost | Free | Paid per request; monthly free credit | Per search; free plan 250/month | Prepaid credits; 2,500 free to start | Credits; free plan 1,000/month |
+| Reliability | Upstream engines may CAPTCHA or rate-limit you | High | High | High | High |
+| `Page` | `pageno` | `offset` (max 10 pages) | `start` | `page` | No paging (page 1 only) |
+| `ResultsPerPage` | Not supported | `count` (max 20) | `num` | `num` (10/20/30/40/50/100) | `max_results` (max 20) |
+| `Language` / `Country` | `language` (`en-US`) | `search_lang` / `country` | `hl` / `gl` | `hl` / `gl` | `language` (boost) / `country` |
+| `SafeSearch` | 0 / 1 / 2 | off / moderate / strict | off / active | Not supported | off / on |
+| `TimeRange` | `time_range` | `freshness` | `tbs=qdr:*` (Google only) | `tbs=qdr:*` | `time_range` |
+| Provider extras | `SearxngSearchOptions` (engines, categories) | `BraveSearchOptions` | `SerpApiSearchOptions` (engine, location, device) | `SerperSearchOptions` | `TavilySearchOptions` (depth, topic, domains, answer) |
+| DI | `AddSearxng(...)` → `"searxng"` | `AddBraveSearch(...)` → `"brave"` | `AddSerpApi(...)` → `"serpapi"` | `AddSerper(...)` → `"serper"` | `AddTavily(...)` → `"tavily"` |
 
 Pricing changes; check each provider's pricing page. Each package's README has the full mapping and error details.
 
@@ -64,10 +66,12 @@ Pricing changes; check each provider's pricing page. Each package's README has t
 services.AddSearxng(o => o.BaseUri = new Uri("http://localhost:8080"));
 services.AddBraveSearch(o => o.ApiKey = Environment.GetEnvironmentVariable("BRAVE_API_KEY"));
 services.AddSerpApi(o => o.ApiKey = Environment.GetEnvironmentVariable("SERPAPI_API_KEY"));
+services.AddSerper(o => o.ApiKey = Environment.GetEnvironmentVariable("SERPER_API_KEY"));
+services.AddTavily(o => o.ApiKey = Environment.GetEnvironmentVariable("TAVILY_API_KEY"));
 
-services.UseWebSearchProvider("brave");                        // pick one by name, e.g. from configuration
-// services.AddFallbackSearchProvider("brave", "searxng");    // or Brave first, SearXNG when Brave fails
-// services.AddMergedSearchProvider("brave", "searxng");      // or both, merged
+services.UseWebSearchProvider("brave");                                  // pick one by name, e.g. from configuration
+// services.AddFallbackSearchProvider("brave", "serper", "searxng");    // or try them in order
+// services.AddMergedSearchProvider("brave", "tavily", "searxng");      // or search them all and merge
 ```
 
 ## How it fits together
@@ -75,7 +79,7 @@ services.UseWebSearchProvider("brave");                        // pick one by na
 ```mermaid
 flowchart LR
     App["Your app"] --> Client["Client<br/>WebSearchClient"]
-    Client -->|IWebSearchProvider| Url["Searxng / Brave / SerpApi<br/>or Fallback / Merged"]
+    Client -->|IWebSearchProvider| Url["Searxng / Brave / SerpApi / Serper / Tavily<br/>or Fallback / Merged"]
     Client -->|IPageFetcher| Fetch["ContentExtraction<br/>HttpWebPageFetcher / PlaywrightWebPageFetcher"]
     Client -->|IContentExtractor| Extract["ContentExtraction<br/>SmartReader / AngleSharp extractors"]
     Url -.implements.-> Abs["Abstraction"]
@@ -138,6 +142,8 @@ You need a running SearXNG instance with JSON output enabled; see [Running SearX
 │   ├── DeepSigma.DataAccess.WebSearch.Searxng/
 │   ├── DeepSigma.DataAccess.WebSearch.Brave/
 │   ├── DeepSigma.DataAccess.WebSearch.SerpApi/
+│   ├── DeepSigma.DataAccess.WebSearch.Serper/
+│   ├── DeepSigma.DataAccess.WebSearch.Tavily/
 │   ├── DeepSigma.DataAccess.WebSearch.ContentExtraction/
 │   ├── DeepSigma.DataAccess.WebSearch.Client/
 │   └── DeepSigma.DataAccess.WebSearch.DemoApp/   # console demo (not packaged)
@@ -147,6 +153,8 @@ You need a running SearXNG instance with JSON output enabled; see [Running SearX
     ├── DeepSigma.DataAccess.WebSearch.Searxng.Tests/
     ├── DeepSigma.DataAccess.WebSearch.Brave.Tests/
     ├── DeepSigma.DataAccess.WebSearch.SerpApi.Tests/
+    ├── DeepSigma.DataAccess.WebSearch.Serper.Tests/
+    ├── DeepSigma.DataAccess.WebSearch.Tavily.Tests/
     ├── DeepSigma.DataAccess.WebSearch.ContentExtraction.Tests/
     └── DeepSigma.DataAccess.WebSearch.Client.Tests/
 ```
@@ -179,7 +187,8 @@ Stop it with `docker compose down`.
 ### Live tests
 
 Live tests call the real services and skip automatically when they can't: the `Searxng` one needs the local
-SearXNG instance; the `Brave` and `SerpApi` ones need `BRAVE_API_KEY` / `SERPAPI_API_KEY` (SerpApi bills per search):
+SearXNG instance; the API-based ones need their key (`BRAVE_API_KEY`, `SERPAPI_API_KEY`, `SERPER_API_KEY`,
+`TAVILY_API_KEY`), and each live call spends credits:
 
 ```shell
 dotnet test --filter-trait "Category=Live"
@@ -191,7 +200,7 @@ dotnet test --filter-trait "Category=Live"
 dotnet run --project src/DeepSigma.DataAccess.WebSearch.DemoApp -- "open source software"          # Client pipeline
 dotnet run --project src/DeepSigma.DataAccess.WebSearch.DemoApp -- search "open source software"   # search provider only
 dotnet run --project src/DeepSigma.DataAccess.WebSearch.DemoApp -- --provider brave "open source software"  # needs BRAVE_API_KEY
-dotnet run --project src/DeepSigma.DataAccess.WebSearch.DemoApp -- --provider fallback "open source software"  # brave -> serpapi -> searxng
+dotnet run --project src/DeepSigma.DataAccess.WebSearch.DemoApp -- --provider fallback "open source software"  # brave -> serper -> tavily -> serpapi -> searxng
 dotnet run --project src/DeepSigma.DataAccess.WebSearch.DemoApp -- extract https://en.wikipedia.org/wiki/Web_scraping  # ContentExtraction only
 ```
 

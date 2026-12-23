@@ -25,6 +25,8 @@
     <ProjectReference Include="..\DeepSigma.DataAccess.WebSearch.ContentExtraction\DeepSigma.DataAccess.WebSearch.ContentExtraction.csproj" />
     <ProjectReference Include="..\DeepSigma.DataAccess.WebSearch.Searxng\DeepSigma.DataAccess.WebSearch.Searxng.csproj" />
     <ProjectReference Include="..\DeepSigma.DataAccess.WebSearch.SerpApi\DeepSigma.DataAccess.WebSearch.SerpApi.csproj" />
+    <ProjectReference Include="..\DeepSigma.DataAccess.WebSearch.Serper\DeepSigma.DataAccess.WebSearch.Serper.csproj" />
+    <ProjectReference Include="..\DeepSigma.DataAccess.WebSearch.Tavily\DeepSigma.DataAccess.WebSearch.Tavily.csproj" />
   </ItemGroup>
 
 </Project>
