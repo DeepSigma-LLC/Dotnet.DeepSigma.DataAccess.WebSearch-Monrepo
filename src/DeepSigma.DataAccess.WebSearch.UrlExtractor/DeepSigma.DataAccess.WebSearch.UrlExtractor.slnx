@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="../DeepSigma.DataAccess.WebSearch.UrlExtractor.Test/DeepSigma.DataAccess.WebSearch.UrlRetriever.Test.csproj" />
+  <Project Path="DeepSigma.DataAccess.WebSearch.UrlRetriever.csproj" />
+</Solution>
