@@ -1,0 +1,23 @@
+{
+  "search_metadata": {
+    "id": "64c14a0f5119a60ab1e00d11",
+    "status": "Success",
+    "json_endpoint": "https://serpapi.com/searches/7d1f0e3a4b2c9e10/64c14a0f5119a60ab1e00d11.json",
+    "created_at": "2023-07-26 16:30:07 UTC",
+    "processed_at": "2023-07-26 16:30:07 UTC",
+    "google_url": "https://www.google.com/search?q=xqzvwptlkjhgf+asdkjqwe+zzxcvbnmqwe&oq=xqzvwptlkjhgf+asdkjqwe+zzxcvbnmqwe&sourceid=chrome&ie=UTF-8",
+    "raw_html_file": "https://serpapi.com/searches/7d1f0e3a4b2c9e10/64c14a0f5119a60ab1e00d11.html",
+    "total_time_taken": 0.91
+  },
+  "search_parameters": {
+    "engine": "google",
+    "q": "xqzvwptlkjhgf asdkjqwe zzxcvbnmqwe",
+    "google_domain": "google.com",
+    "device": "desktop"
+  },
+  "search_information": {
+    "organic_results_state": "Fully empty",
+    "query_displayed": "xqzvwptlkjhgf asdkjqwe zzxcvbnmqwe"
+  },
+  "error": "Google hasn't returned any results for this query."
+}
