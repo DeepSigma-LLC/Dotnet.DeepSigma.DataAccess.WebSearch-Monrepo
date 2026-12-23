@@ -63,7 +63,18 @@ public sealed class HttpWebPageFetcher : IHtmlRetriever
 
                 using var response = await _httpClient.GetAsync(
                     responseUrl.Url, HttpCompletionOption.ResponseHeadersRead, cts.Token).ConfigureAwait(false);
-                response.EnsureSuccessStatusCode();
+
+                if (!response.IsSuccessStatusCode)
+                {
+                    // Retry only statuses that can succeed on a later attempt; fail fast on
+                    // permanent ones such as 404 Not Found or 403 Forbidden.
+                    if (IsTransient(response.StatusCode) && attempt < _options.MaxAttempts)
+                    {
+                        await DelayWithJitterAsync(attempt, cancellationToken).ConfigureAwait(false);
+                        continue;
+                    }
+                    throw new WebPageFetchHttpException(response.StatusCode, attempt, responseUrl.Url);
+                }
 
                 var contentType = response.Content.Headers.ContentType?.MediaType;
                 if (!_options.AllowNonHtmlContent
@@ -90,8 +101,9 @@ public sealed class HttpWebPageFetcher : IHtmlRetriever
             }
             catch (HttpRequestException ex) when (!cancellationToken.IsCancellationRequested)
             {
+                // No HTTP response at all (DNS failure, connection refused, TLS error, ...).
                 if (attempt >= _options.MaxAttempts)
-                    throw new WebPageFetchTimeoutException(attempt, responseUrl.Url, ex);
+                    throw new WebPageFetchNetworkException(attempt, responseUrl.Url, ex);
                 await DelayWithJitterAsync(attempt, cancellationToken).ConfigureAwait(false);
             }
             catch (TaskCanceledException ex) when (!cancellationToken.IsCancellationRequested)
@@ -102,6 +114,18 @@ public sealed class HttpWebPageFetcher : IHtmlRetriever
             }
         }
     }
+
+    /// <summary>
+    /// Returns <see langword="true"/> for HTTP statuses that may succeed if the request is retried:
+    /// 408 Request Timeout, 429 Too Many Requests, and 500/502/503/504 server errors.
+    /// </summary>
+    private static bool IsTransient(HttpStatusCode statusCode) => statusCode is
+        HttpStatusCode.RequestTimeout or
+        HttpStatusCode.TooManyRequests or
+        HttpStatusCode.InternalServerError or
+        HttpStatusCode.BadGateway or
+        HttpStatusCode.ServiceUnavailable or
+        HttpStatusCode.GatewayTimeout;
 
     /// <summary>
     /// Creates a delay with exponential backoff and a random jitter, suitable for retry scenarios.

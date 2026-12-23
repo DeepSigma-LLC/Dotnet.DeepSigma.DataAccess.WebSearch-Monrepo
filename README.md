@@ -8,6 +8,19 @@ Search for URLs (via a self-hosted [SearXNG](https://docs.searxng.org/) instance
 parallel, and extract the title, byline, publish date, language and main text — each step behind a
 small interface so you can swap in your own implementation.
 
+## Try it in two minutes
+
+You need the [.NET 11 SDK](https://dotnet.microsoft.com/download) and [Docker](https://docs.docker.com/get-docker/).
+
+```shell
+git clone https://github.com/DeepSigma-LLC/Dotnet.DeepSigma.DataAccess.WebSearch-Monrepo.git
+cd Dotnet.DeepSigma.DataAccess.WebSearch-Monrepo
+docker compose up -d                                                         # local SearXNG on :8080
+dotnet run --project src/DeepSigma.DataAccess.WebSearch.DemoApp -- "open source software"
+```
+
+The [demo app](src/DeepSigma.DataAccess.WebSearch.DemoApp) also has `search` and `extract` modes that use one package at a time.
+
 ---
 
 ## Packages
@@ -19,7 +32,9 @@ small interface so you can swap in your own implementation.
 | [**ContentExtraction**](src/DeepSigma.DataAccess.WebSearch.ContentExtraction) | [![NuGet](https://img.shields.io/nuget/v/DeepSigma.DataAccess.WebSearch.ContentExtraction)](https://www.nuget.org/packages/DeepSigma.DataAccess.WebSearch.ContentExtraction) | HTML fetchers (HTTP, headless Playwright) and content extractors (SmartReader, AngleSharp). |
 | [**Client**](src/DeepSigma.DataAccess.WebSearch.Client) | [![NuGet](https://img.shields.io/nuget/v/DeepSigma.DataAccess.WebSearch.Client)](https://www.nuget.org/packages/DeepSigma.DataAccess.WebSearch.Client) | `WebSearchClient<T>` orchestrator: search → fetch → extract in one call. |
 
-Each package folder has its own README with full API docs; that README is also what ships on NuGet.
+Each package works on its own. Its README (also what ships on NuGet) starts with a **Getting Started** section:
+prerequisites, install, and a quick start you can paste into a console app, followed by the full API docs.
+Only `UrlRetriever` (and therefore the end-to-end `Client` setup) needs a SearXNG instance.
 
 ## How it fits together
 
@@ -62,7 +77,7 @@ services.AddWebSearchClient<SearchRequestOptions>();
 await using var provider = services.BuildServiceProvider();
 var client = provider.GetRequiredService<WebSearchClient<SearchRequestOptions>>();
 
-var results = await client.SearchAndExtract("climate change research", new SearchRequestOptions { Language = "en" });
+var results = await client.SearchAndExtract("climate change research", new SearchRequestOptions(Language: "en"));
 foreach (var r in results ?? [])
     Console.WriteLine($"{r.Title} — {r.SourceUrlRetrival.Url}");
 ```
@@ -119,8 +134,9 @@ The compose file in the repo root mounts [`searxng/settings.yml`](searxng/settin
 docker compose up -d
 ```
 
-SearXNG is then available at <http://localhost:8080>. The secret key comes from the `SEARXNG_SECRET`
-environment variable and falls back to a local-only placeholder.
+SearXNG is then available at <http://localhost:8080>, with JSON output and the Bing engine enabled.
+The secret key comes from the `SEARXNG_SECRET` environment variable and falls back to a local-only placeholder.
+Stop it with `docker compose down`.
 
 ### Live tests
 
@@ -132,14 +148,36 @@ dotnet test --filter-trait "Category=Live"
 
 ### Demo app
 
-With SearXNG running, the console demo runs the full search → fetch → extract pipeline:
-
 ```shell
-dotnet run --project src/DeepSigma.DataAccess.WebSearch.DemoApp
+dotnet run --project src/DeepSigma.DataAccess.WebSearch.DemoApp -- "open source software"          # Client pipeline
+dotnet run --project src/DeepSigma.DataAccess.WebSearch.DemoApp -- search "open source software"   # UrlRetriever only
+dotnet run --project src/DeepSigma.DataAccess.WebSearch.DemoApp -- extract https://en.wikipedia.org/wiki/Web_scraping  # ContentExtraction only
 ```
 
-`PlaywrightWebPageFetcher` additionally needs Chromium installed; see the
-[ContentExtraction README](src/DeepSigma.DataAccess.WebSearch.ContentExtraction#playwright-setup).
+See the [demo README](src/DeepSigma.DataAccess.WebSearch.DemoApp) for sample output, configuration, and options.
+
+## Troubleshooting
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| `SearxngUnavailableException`, or the demo says it can't reach SearXNG | SearXNG isn't running, or is on a different port | `docker compose up -d` from the repo root; check `docker ps` |
+| `SearxngUnsupportedFormatException` / HTTP 403 | JSON output is disabled on the instance (the image default) | Use this repo's compose file, or add `json` to `search.formats` in the instance's `settings.yml` |
+| Searches succeed but return **0 results** | SearXNG has no index of its own; it forwards queries to public engines, which sometimes block automated traffic (CAPTCHAs, `too many requests`, `access denied`) | See below |
+| `port is already allocated` on `docker compose up` | Something else (often another SearXNG) is using port 8080 | Stop it, or change the host port in `docker-compose.yml` and point your `BaseUri` / `--searxng` at it |
+| An extracted page has little or no text | The page renders its content with JavaScript | Use `PlaywrightWebPageFetcher`; see [Playwright setup](src/DeepSigma.DataAccess.WebSearch.ContentExtraction#playwright-setup) |
+| Live tests fail with "Collection was empty" | Same as 0 results: the engines are blocking requests | See below |
+
+**Diagnosing empty results.** Ask SearXNG directly and look at `unresponsive_engines`:
+
+```shell
+curl "http://localhost:8080/search?q=test&format=json"
+```
+
+Engines listed there with `CAPTCHA`, `Suspended` or `access denied` are blocking your IP, usually for anywhere from
+a few minutes to an hour. In our testing Bing was the most reliable for automated use, which is why
+[`searxng/settings.yml`](searxng/settings.yml) turns it on. To test an engine on its own, add `&engines=<name>` to the URL.
+To turn more on, add them under `engines:` in `searxng/settings.yml` with `disabled: false`, then restart with
+`docker compose restart`. In code, `SearchRequestOptions(Engines: ["bing"])` limits a single search to specific engines.
 
 ## Packaging
 

@@ -11,9 +11,11 @@ A typed, production-ready .NET client library for [SearXNG](https://docs.searxng
 ## Table of Contents
 
 - [Features](#features)
-- [Requirements](#requirements)
-- [Installation](#installation)
-- [Quick Start](#quick-start)
+- [Getting Started](#getting-started)
+  - [Prerequisites](#prerequisites)
+  - [Installation](#installation)
+  - [Quick Start](#quick-start)
+  - [Using it in ASP.NET Core / Generic Host](#using-it-in-aspnet-core--generic-host)
 - [Configuration](#configuration)
   - [SearxngOptions Reference](#searxngoptions-reference)
   - [Registering with Dependency Injection](#registering-with-dependency-injection)
@@ -50,90 +52,96 @@ A typed, production-ready .NET client library for [SearXNG](https://docs.searxng
 
 ---
 
-## Requirements
+## Getting Started
+
+### Prerequisites
 
 | Component | Version |
 |---|---|
 | .NET | 11.0+ |
 | SearXNG instance | Any version with `format=json` enabled |
 
-> **Important:** JSON format support must be enabled on your SearXNG instance. In the instance's settings, ensure `json` is included in `search.formats`. Public instances may have this disabled — for production use, run your own instance.
+> **You need a SearXNG instance with JSON output enabled.** The official Docker image ships with only HTML enabled, and every API call then fails with HTTP 403. The quickest way to get a working instance is the compose file in this repo: clone [the repo](https://github.com/DeepSigma-LLC/Dotnet.DeepSigma.DataAccess.WebSearch-Monrepo) and run `docker compose up -d` from its root. That starts SearXNG at `http://localhost:8080` with JSON enabled. Public instances usually have JSON disabled — for anything beyond a quick test, run your own.
 
----
+Want to see it running first? The [demo app](https://github.com/DeepSigma-LLC/Dotnet.DeepSigma.DataAccess.WebSearch-Monrepo/tree/main/src/DeepSigma.DataAccess.WebSearch.DemoApp) has a search-only mode: `dotnet run -- search "open source"`.
 
-## Installation
-
-### .NET CLI
+### Installation
 
 ```shell
 dotnet add package DeepSigma.DataAccess.WebSearch.UrlRetriever
 ```
 
-### Package Manager Console
+### Quick Start
 
-```powershell
-Install-Package DeepSigma.DataAccess.WebSearch.UrlRetriever
-```
-
----
-
-## Quick Start
-
-### 1. Register the client
+A complete console app (`Program.cs`) that searches a local SearXNG instance:
 
 ```csharp
-// Program.cs (ASP.NET Core / Generic Host)
-builder.Services.AddSearxngClient(options =>
+using DeepSigma.DataAccess.WebSearch.Abstraction;
+using DeepSigma.DataAccess.WebSearch.UrlRetriever;
+using DeepSigma.DataAccess.WebSearch.UrlRetriever.Exceptions;
+using DeepSigma.DataAccess.WebSearch.UrlRetriever.Models;
+using Microsoft.Extensions.DependencyInjection;
+
+var services = new ServiceCollection();
+services.AddLogging();
+services.AddSearxngClient(new SearxngOptions
 {
-    options.BaseUri   = new Uri("https://your-searxng-instance.example.com");
-    options.Timeout   = TimeSpan.FromSeconds(10);
-    options.UserAgent = "MyApp/1.0";
+    BaseUri   = new Uri("http://localhost:8080"),
+    Timeout   = TimeSpan.FromSeconds(10),
+    UserAgent = "MyApp/1.0"
 });
+
+await using var provider = services.BuildServiceProvider();
+var searxng = provider.GetRequiredService<IUrlRetriever<SearchRequestOptions>>();
+
+try
+{
+    var results = await searxng.SearchAsync("open source", new SearchRequestOptions(Language: "en"));
+
+    foreach (var result in results)
+        Console.WriteLine($"[{result.SearchEngine}] {result.Title} — {result.Url}");
+}
+catch (SearxngUnsupportedFormatException)
+{
+    Console.WriteLine("JSON is disabled on this SearXNG instance — add 'json' to search.formats.");
+}
+catch (SearxngUnavailableException ex)
+{
+    Console.WriteLine($"SearXNG is unreachable: {ex.Message}");
+}
+catch (SearxngException ex)
+{
+    // Catch-all for any other SearXNG-specific failure
+    Console.WriteLine($"Search failed: {ex.Message}");
+}
 ```
 
-### 2. Inject and search
+Run it with `dotnet run`; you should see around 10 results. If the list is empty, the instance's upstream engines are probably blocking requests — see [Troubleshooting](https://github.com/DeepSigma-LLC/Dotnet.DeepSigma.DataAccess.WebSearch-Monrepo#troubleshooting).
+
+### Using it in ASP.NET Core / Generic Host
+
+Register once at startup, then inject `IUrlRetriever<SearchRequestOptions>` wherever you need it:
 
 ```csharp
+// Program.cs
+builder.Services.AddSearxngClient(options =>
+    builder.Configuration.GetSection("SearXNG").Bind(options));
+```
+
+```csharp
+// SearchService.cs
 using DeepSigma.DataAccess.WebSearch.Abstraction;
 using DeepSigma.DataAccess.WebSearch.Abstraction.Model;
 using DeepSigma.DataAccess.WebSearch.UrlRetriever.Models;
 
 public class SearchService(IUrlRetriever<SearchRequestOptions> searxng)
 {
-    public async Task<List<ResponseUrlRetrival>> FindAsync(
-        string query,
-        CancellationToken ct = default)
-    {
-        return await searxng.SearchAsync(query,
-            new SearchRequestOptions(Language: "en"), ct);
-    }
+    public Task<List<ResponseUrlRetrival>> FindAsync(string query, CancellationToken ct = default)
+        => searxng.SearchAsync(query, new SearchRequestOptions(Language: "en"), ct);
 }
 ```
 
-### 3. Handle errors
-
-```csharp
-try
-{
-    var results = await searxng.SearchAsync("open source");
-
-    foreach (var result in results)
-        Console.WriteLine($"{result.Title} — {result.Url}");
-}
-catch (SearxngUnsupportedFormatException)
-{
-    // JSON is disabled on this SearXNG instance — check search.formats in instance settings
-}
-catch (SearxngUnavailableException ex)
-{
-    logger.LogError(ex, "SearXNG instance is unreachable");
-}
-catch (SearxngException ex)
-{
-    // Catch-all for any other SearXNG-specific failure
-    logger.LogError(ex, "Search failed");
-}
-```
+See [Configuration](#configuration) for every option and the matching `appsettings.json` shape.
 
 ---
 

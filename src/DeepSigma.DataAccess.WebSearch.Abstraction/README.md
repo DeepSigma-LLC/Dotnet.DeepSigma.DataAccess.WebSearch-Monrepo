@@ -62,26 +62,50 @@ Install-Package DeepSigma.DataAccess.WebSearch.Abstraction
 
 ## Quick Start
 
+**Who this package is for:** library authors writing their own search, fetch, or extraction provider,
+and application code that wants to depend on interfaces rather than a concrete provider.
+It has no dependencies and needs no running services.
+
+**Want something that works out of the box?** Install the ready-made implementations instead (they pull this package in automatically):
+
+| Need | Package |
+|---|---|
+| Search for URLs (SearXNG) | [`DeepSigma.DataAccess.WebSearch.UrlRetriever`](https://www.nuget.org/packages/DeepSigma.DataAccess.WebSearch.UrlRetriever) |
+| Fetch HTML and extract article content | [`DeepSigma.DataAccess.WebSearch.ContentExtraction`](https://www.nuget.org/packages/DeepSigma.DataAccess.WebSearch.ContentExtraction) |
+| Search → fetch → extract in one call | [`DeepSigma.DataAccess.WebSearch.Client`](https://www.nuget.org/packages/DeepSigma.DataAccess.WebSearch.Client) |
+
+To see all of them working together, run the [demo app](https://github.com/DeepSigma-LLC/Dotnet.DeepSigma.DataAccess.WebSearch-Monrepo/tree/main/src/DeepSigma.DataAccess.WebSearch.DemoApp).
+
+**Code against the interfaces.** The three steps chain together: each step's output is the next step's input,
+and the original search result travels with the page all the way to the extracted content.
+
 ```csharp
 using DeepSigma.DataAccess.WebSearch.Abstraction;
 using DeepSigma.DataAccess.WebSearch.Abstraction.Model;
 
-// Assume implementations are injected via DI
-IUrlRetriever<MySearchOptions> urlRetriever = ...;
-IHtmlRetriever htmlRetriever = ...;
-IContentExtractor contentExtractor = ...;
+public static class FirstResult
+{
+    // Works with any implementations, e.g. SearxngClient, HttpWebPageFetcher and
+    // SmartReaderContentExtractor from the packages above, or your own.
+    public static async Task<ResponseExtractedContent?> GetAsync<TOptions>(
+        IUrlRetriever<TOptions> urlRetriever,
+        IHtmlRetriever htmlRetriever,
+        IContentExtractor contentExtractor,
+        string query,
+        CancellationToken ct = default) where TOptions : class
+    {
+        // 1. Search for URLs
+        List<ResponseUrlRetrival> urls = await urlRetriever.SearchAsync(query, cancellationToken: ct);
+        if (urls.Count == 0) return null;
 
-// 1. Search for URLs
-List<ResponseUrlRetrival> urls = await urlRetriever.SearchAsync("latest .NET 10 features");
+        // 2. Fetch HTML for the first result
+        ResponseHtmlContent html = await htmlRetriever.FetchContentAsync(urls[0], ct);
+        if (html.Error) return null;
 
-// 2. Fetch HTML from the first result
-ResponseHtmlContent html = await htmlRetriever.FetchContentAsync(urls.First());
-
-// 3. Extract readable content
-ResponseExtractedContent content = await contentExtractor.ExtractContentAsync(html);
-
-Console.WriteLine($"Title: {content.Title}");
-Console.WriteLine($"Text:  {content.MainText}");
+        // 3. Extract readable content (pass the URL record along with the HTML)
+        return await contentExtractor.ExtractContentAsync(html, urls[0], ct);
+    }
+}
 ```
 
 ---
@@ -123,9 +147,10 @@ Extracts structured content from HTML.
 
 | Method | Signature |
 |--------|-----------|
-| `ExtractContentAsync` | `Task<ResponseExtractedContent> ExtractContentAsync(ResponseHtmlContent htmlContent, CancellationToken cancellationToken = default)` |
+| `ExtractContentAsync` | `Task<ResponseExtractedContent> ExtractContentAsync(ResponseHtmlContent htmlContent, ResponseUrlRetrival urlRetrival, CancellationToken cancellationToken = default)` |
 
 - **`htmlContent`** — A `ResponseHtmlContent` record preserving the full fetch context.
+- **`urlRetrival`** — The `ResponseUrlRetrival` the HTML was fetched from; implementations copy it into `ResponseExtractedContent.SourceUrlRetrival`.
 - **Returns** — A `ResponseExtractedContent` record containing the extracted text, title, metadata, and references back to the source HTML and URL retrieval.
 
 ---
@@ -313,18 +338,22 @@ public class HttpClientHtmlRetriever : IHtmlRetriever
 using DeepSigma.DataAccess.WebSearch.Abstraction;
 using DeepSigma.DataAccess.WebSearch.Abstraction.Model;
 
-public class SmartReaderContentExtractor : IContentExtractor
+// Requires the SmartReader NuGet package. (For a ready-made implementation,
+// use SmartReaderContentExtractor from DeepSigma.DataAccess.WebSearch.ContentExtraction.)
+public class ReadabilityContentExtractor : IContentExtractor
 {
     public Task<ResponseExtractedContent> ExtractContentAsync(
         ResponseHtmlContent htmlContent,
+        ResponseUrlRetrival urlRetrival,
         CancellationToken cancellationToken = default)
     {
-        // Use SmartReader or any HTML parsing library
-        var reader = new SmartReader.Reader("https://example.com", htmlContent.Html);
+        // The URL record from the search step is passed in, so the extractor can
+        // resolve relative links and carry the search metadata forward.
+        var reader = new SmartReader.Reader(urlRetrival.Url, htmlContent.Html);
         var article = reader.GetArticle();
 
         var content = new ResponseExtractedContent(
-            SourceUrlRetrival: null!, // Populated by the caller or pipeline
+            SourceUrlRetrival: urlRetrival,
             SourceHtmlContent: htmlContent,
             MainText: article.TextContent ?? string.Empty,
             Title: article.Title ?? string.Empty,
@@ -341,6 +370,10 @@ public class SmartReaderContentExtractor : IContentExtractor
 ---
 
 ### 4. End-to-End Pipeline
+
+> **Tip:** you don't have to write this yourself. [`DeepSigma.DataAccess.WebSearch.Client`](https://www.nuget.org/packages/DeepSigma.DataAccess.WebSearch.Client)
+> provides `WebSearchClient<TSearchOptions>`, a ready-made version of this pipeline with parallel,
+> throttled fetching and per-URL error handling. The sketch below shows how the three interfaces compose.
 
 ```csharp
 public class WebSearchPipeline
@@ -387,7 +420,7 @@ public class WebSearchPipeline
             }
 
             // Step 3: Extract content
-            var content = await _contentExtractor.ExtractContentAsync(html, cancellationToken);
+            var content = await _contentExtractor.ExtractContentAsync(html, url, cancellationToken);
             results.Add(content);
         }
 
@@ -405,11 +438,11 @@ using Microsoft.Extensions.DependencyInjection;
 
 var services = new ServiceCollection();
 
-// Register your implementations
-services.AddHttpClient<HttpClientHtmlRetriever>();
-services.AddSingleton<IUrlRetriever<GoogleSearchOptions>, GoogleUrlRetriever>();
-services.AddSingleton<IHtmlRetriever, HttpClientHtmlRetriever>();
-services.AddSingleton<IContentExtractor, SmartReaderContentExtractor>();
+// Register your implementations. Classes that take an HttpClient are registered as
+// typed clients (requires Microsoft.Extensions.Http) so IHttpClientFactory supplies it.
+services.AddHttpClient<IUrlRetriever<GoogleSearchOptions>, GoogleUrlRetriever>();
+services.AddHttpClient<IHtmlRetriever, HttpClientHtmlRetriever>();
+services.AddSingleton<IContentExtractor, ReadabilityContentExtractor>();
 
 // Register the pipeline
 services.AddTransient<WebSearchPipeline>();

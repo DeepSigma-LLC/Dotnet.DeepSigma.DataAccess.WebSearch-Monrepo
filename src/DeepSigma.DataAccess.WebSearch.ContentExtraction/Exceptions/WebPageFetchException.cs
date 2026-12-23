@@ -59,6 +59,55 @@ public sealed class ResponseTooLargeException : WebPageFetchException
 }
 
 /// <summary>
+/// Thrown when the server answers with a non-success HTTP status code.
+/// <para>
+/// Permanent failures (for example 404 Not Found or 403 Forbidden) are thrown on the first attempt.
+/// Transient failures (408, 429, 500, 502, 503, 504) are retried first and thrown only once
+/// <see cref="Fetchers.WebPageFetcherOptions.MaxAttempts"/> is exhausted.
+/// </para>
+/// </summary>
+public sealed class WebPageFetchHttpException : WebPageFetchException
+{
+    /// <summary>The HTTP status code returned by the server on the final attempt.</summary>
+    public System.Net.HttpStatusCode StatusCode { get; }
+
+    /// <summary>The number of attempts made before giving up.</summary>
+    public int Attempts { get; }
+
+    /// <summary>Initialises a new instance for the given status code, attempt count and URL.</summary>
+    public WebPageFetchHttpException(System.Net.HttpStatusCode statusCode, int attempts, string? url = null)
+        : base(BuildMessage(statusCode, attempts, url), url)
+    {
+        StatusCode = statusCode;
+        Attempts = attempts;
+    }
+
+    private static string BuildMessage(System.Net.HttpStatusCode statusCode, int attempts, string? url)
+    {
+        var message = $"The request to '{url}' failed with HTTP {(int)statusCode} ({statusCode})";
+        return attempts > 1 ? $"{message} after {attempts} attempt(s)." : $"{message}.";
+    }
+}
+
+/// <summary>
+/// Thrown when no HTTP response could be obtained (DNS failure, connection refused, TLS error, etc.)
+/// after all retry attempts are exhausted. The underlying <see cref="HttpRequestException"/> is
+/// available as <see cref="Exception.InnerException"/>.
+/// </summary>
+public sealed class WebPageFetchNetworkException : WebPageFetchException
+{
+    /// <summary>The number of attempts made before giving up.</summary>
+    public int Attempts { get; }
+
+    /// <summary>Initialises a new instance wrapping the final network error.</summary>
+    public WebPageFetchNetworkException(int attempts, string? url, Exception innerException)
+        : base($"The request to '{url}' failed after {attempts} attempt(s): {innerException.Message}", url, innerException)
+    {
+        Attempts = attempts;
+    }
+}
+
+/// <summary>
 /// Thrown when a fetch operation times out after all retry attempts are exhausted.
 /// This distinguishes HTTP-timeout scenarios from user-initiated cancellations.
 /// </summary>

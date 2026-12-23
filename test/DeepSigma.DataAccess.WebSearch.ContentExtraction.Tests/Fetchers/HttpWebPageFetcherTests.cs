@@ -172,14 +172,89 @@ public sealed class HttpWebPageFetcherTests
     }
 
     [Fact]
-    public async Task FetchAsync_ThrowsHttpRequestException_WhenAttemptsExhausted()
+    public async Task FetchAsync_ThrowsNetworkException_WhenNetworkErrorsExhaustAttempts()
     {
-        var fetcher = BuildFetcher(
-            _ => throw new HttpRequestException("Always fails"),
-            new WebPageFetcherOptions { MaxAttempts = 2 });
+        int callCount = 0;
+        var fetcher = BuildFetcher(_ =>
+        {
+            callCount++;
+            throw new HttpRequestException("Always fails");
+        }, new WebPageFetcherOptions { MaxAttempts = 2 });
 
-        await Assert.ThrowsAsync<WebPageFetchTimeoutException>(
+        var ex = await Assert.ThrowsAsync<WebPageFetchNetworkException>(
             () => fetcher.FetchContentAsync(UrlInfo(), CancellationToken.None));
+
+        Assert.Equal(2, callCount);
+        Assert.Equal(2, ex.Attempts);
+        Assert.Equal(SampleUrl, ex.Url);
+        Assert.IsType<HttpRequestException>(ex.InnerException);
+    }
+
+    // ---------------------------------------------------------------------------
+    // HTTP status tests
+    // ---------------------------------------------------------------------------
+
+    [Theory]
+    [InlineData(HttpStatusCode.NotFound)]
+    [InlineData(HttpStatusCode.Forbidden)]
+    [InlineData(HttpStatusCode.Gone)]
+    [InlineData(HttpStatusCode.BadRequest)]
+    public async Task FetchAsync_DoesNotRetry_PermanentHttpErrors(HttpStatusCode status)
+    {
+        int callCount = 0;
+        var fetcher = BuildFetcher(_ =>
+        {
+            callCount++;
+            return HtmlResponse(status: status);
+        }, new WebPageFetcherOptions { MaxAttempts = 3 });
+
+        var ex = await Assert.ThrowsAsync<WebPageFetchHttpException>(
+            () => fetcher.FetchContentAsync(UrlInfo(), CancellationToken.None));
+
+        Assert.Equal(1, callCount);
+        Assert.Equal(status, ex.StatusCode);
+        Assert.Equal(1, ex.Attempts);
+        Assert.Equal(SampleUrl, ex.Url);
+        Assert.Contains($"HTTP {(int)status}", ex.Message);
+        Assert.DoesNotContain("timed out", ex.Message);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.ServiceUnavailable)]
+    [InlineData(HttpStatusCode.TooManyRequests)]
+    [InlineData(HttpStatusCode.BadGateway)]
+    public async Task FetchAsync_RetriesTransientHttpErrors_AndSucceeds(HttpStatusCode status)
+    {
+        int callCount = 0;
+        var fetcher = BuildFetcher(_ =>
+        {
+            callCount++;
+            return callCount == 1 ? HtmlResponse(status: status) : HtmlResponse();
+        }, new WebPageFetcherOptions { MaxAttempts = 3 });
+
+        var result = await fetcher.FetchContentAsync(UrlInfo(), CancellationToken.None);
+
+        Assert.Equal(2, callCount);
+        Assert.Equal(HttpStatusCode.OK, result.StatusCode);
+        Assert.Equal(SampleHtml, result.Html);
+    }
+
+    [Fact]
+    public async Task FetchAsync_ThrowsHttpException_WhenTransientErrorsExhaustAttempts()
+    {
+        int callCount = 0;
+        var fetcher = BuildFetcher(_ =>
+        {
+            callCount++;
+            return HtmlResponse(status: HttpStatusCode.ServiceUnavailable);
+        }, new WebPageFetcherOptions { MaxAttempts = 2 });
+
+        var ex = await Assert.ThrowsAsync<WebPageFetchHttpException>(
+            () => fetcher.FetchContentAsync(UrlInfo(), CancellationToken.None));
+
+        Assert.Equal(2, callCount);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, ex.StatusCode);
+        Assert.Equal(2, ex.Attempts);
     }
 
     [Fact]

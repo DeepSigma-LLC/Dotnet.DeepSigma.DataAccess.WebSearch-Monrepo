@@ -11,9 +11,10 @@ A .NET 11 library for fetching and extracting clean, structured content from web
 ## Table of Contents
 
 - [Features](#features)
-- [Requirements](#requirements)
-- [Installation](#installation)
-- [Quick Start](#quick-start)
+- [Getting Started](#getting-started)
+  - [Prerequisites](#prerequisites)
+  - [Installation](#installation)
+  - [Quick Start](#quick-start)
 - [Usage](#usage)
   - [With ASP.NET Core / Generic Host (DI)](#with-aspnet-core--generic-host-di)
   - [Standalone (no DI)](#standalone-no-di)
@@ -42,7 +43,7 @@ A .NET 11 library for fetching and extracting clean, structured content from web
   - Per-request timeout (default 30 s)
   - Configurable response-size guard (default 10 MB)
   - Content-type validation (rejects non-HTML by default)
-  - Exponential-backoff retry on transient failures (default 3 attempts); throws `WebPageFetchTimeoutException` when all attempts are exhausted so callers can distinguish timeouts from user-initiated cancellations
+  - Exponential-backoff retry on transient failures only (timeouts, network errors, HTTP 408/429/500/502/503/504; default 3 attempts). Permanent errors such as 404 fail immediately with `WebPageFetchHttpException`, and timeouts surface as `WebPageFetchTimeoutException`, so callers can tell them apart from each other and from user-initiated cancellation
 - **`PlaywrightWebPageFetcher`** — renders pages in headless Chromium and captures the post-JavaScript HTML; lazy browser initialisation with thread-safe setup
 - **`SmartReaderContentExtractor`** — extracts article title, byline, excerpt, publication date, language, and clean plain text using [SmartReader](https://github.com/strumenta/SmartReader) (a .NET port of Mozilla Readability); automatically strips navigation, ads, footers, and sidebars
 - **`AngleSharpContentExtractor`** — CSS-selector-based fallback extractor powered by [AngleSharp](https://anglesharp.github.io/); useful for non-article pages or when Readability returns no readable content
@@ -52,47 +53,69 @@ A .NET 11 library for fetching and extracting clean, structured content from web
 
 ---
 
-## Requirements
+## Getting Started
+
+### Prerequisites
 
 | Requirement | Version |
 |---|---|
 | .NET | 11.0 or later |
-| Playwright browsers *(optional)* | Chromium — see [Playwright setup](#playwright-setup) |
+| Playwright browsers *(optional)* | Chromium — only for `PlaywrightWebPageFetcher`; see [Playwright setup](#playwright-setup) |
 
----
+No search engine or other service is needed: give it any URL and it fetches and extracts the page.
+To find URLs from a search query, pair it with [`DeepSigma.DataAccess.WebSearch.UrlRetriever`](https://www.nuget.org/packages/DeepSigma.DataAccess.WebSearch.UrlRetriever),
+or use [`DeepSigma.DataAccess.WebSearch.Client`](https://www.nuget.org/packages/DeepSigma.DataAccess.WebSearch.Client) for search → fetch → extract in one call.
 
-## Installation
+Want to see it running first? The [demo app](https://github.com/DeepSigma-LLC/Dotnet.DeepSigma.DataAccess.WebSearch-Monrepo/tree/main/src/DeepSigma.DataAccess.WebSearch.DemoApp) has an extract-only mode: `dotnet run -- extract https://en.wikipedia.org/wiki/Web_scraping`.
+
+### Installation
 
 ```shell
 dotnet add package DeepSigma.DataAccess.WebSearch.ContentExtraction
 ```
 
----
+### Quick Start
 
-## Quick Start
+A complete console app (`Program.cs`); it runs as-is:
 
 ```csharp
-using DeepSigma.DataAccess.WebSearch.ContentExtraction.Fetchers;
-using DeepSigma.DataAccess.WebSearch.ContentExtraction.Extractors;
 using DeepSigma.DataAccess.WebSearch.Abstraction.Model;
+using DeepSigma.DataAccess.WebSearch.ContentExtraction.Exceptions;
+using DeepSigma.DataAccess.WebSearch.ContentExtraction.Extractors;
+using DeepSigma.DataAccess.WebSearch.ContentExtraction.Fetchers;
 
 // Create instances directly — no DI required
-var fetcher   = HttpWebPageFetcher.Create();
+var fetcher   = HttpWebPageFetcher.Create(new WebPageFetcherOptions { UserAgent = "MyApp/1.0" });
 var extractor = new SmartReaderContentExtractor();
 
-// Wrap the target URL in a ResponseUrlRetrival — the abstraction's URL carrier
+// Wrap the target URL in a ResponseUrlRetrival — the abstraction's URL carrier.
+// (When the URL comes from a search, UrlRetriever returns these for you.)
 var urlInfo = new ResponseUrlRetrival(
-    Url: "https://example.com/article",
+    Url: "https://en.wikipedia.org/wiki/Web_scraping",
     Title: null, Snippet: null,
     SearchEngine: "Direct",
     RetrievedAt: DateTimeOffset.UtcNow);
 
-var page    = await fetcher.FetchContentAsync(urlInfo);
-var content = await extractor.ExtractContentAsync(page, urlInfo);
+try
+{
+    var page    = await fetcher.FetchContentAsync(urlInfo);
+    var content = await extractor.ExtractContentAsync(page, urlInfo);
 
-Console.WriteLine(content.Title);
-Console.WriteLine(content.MainText);
+    Console.WriteLine($"Title:    {content.Title}");
+    Console.WriteLine($"Language: {content.Language}");
+    Console.WriteLine($"Length:   {content.MainText.Length} characters");
+    Console.WriteLine(content.MainText[..Math.Min(content.MainText.Length, 500)]);
+}
+catch (WebPageFetchException ex)
+{
+    // Timeouts, oversized responses, and non-HTML content all derive from WebPageFetchException.
+    Console.WriteLine($"Could not fetch the page: {ex.Message}");
+}
 ```
+
+Run it with `dotnet run`. You should see the article title and the first 500 characters of clean text, with navigation, sidebars and footers removed.
+If a page comes back with little or no text, it is probably rendered with JavaScript — switch to [`PlaywrightWebPageFetcher`](#javascript-rendered-pages-playwright).
+
 
 ---
 
@@ -267,7 +290,7 @@ var content = string.IsNullOrWhiteSpace(smart.MainText)
 |---|---|---|---|
 | `UserAgent` | `string` | `"DefaultUserAgent/1.0"` | Value of the `User-Agent` request header |
 | `Timeout` | `TimeSpan` | `00:00:30` | Per-request timeout |
-| `MaxAttempts` | `int` | `3` | Total number of attempts (first try + retries); uses exponential backoff with jitter |
+| `MaxAttempts` | `int` | `3` | Total number of attempts (first try + retries) for transient failures; uses exponential backoff with jitter. Permanent HTTP errors (e.g. 404) are never retried |
 | `MaxResponseSizeBytes` | `long` | `10485760` (10 MB) | Requests exceeding this size throw `ResponseTooLargeException` |
 | `AllowNonHtmlContent` | `bool` | `false` | When `false`, non-`text/html` responses throw `ContentTypeNotAllowedException` |
 
@@ -281,14 +304,16 @@ fetch failures as a group or handle specific cases individually.
 
 | Exception | When thrown |
 |---|---|
+| `WebPageFetchHttpException` | The server answered with a non-success status. Exposes `StatusCode` and `Attempts`. Permanent errors (404, 403, 410, 400, …) are thrown on the **first** attempt; transient ones (408, 429, 500, 502, 503, 504) are retried and thrown only when `MaxAttempts` is exhausted. |
 | `WebPageFetchTimeoutException` | All retry attempts timed out (i.e. the per-request `Timeout` expired on every try). Wraps the original `TaskCanceledException`. Does **not** inherit from `OperationCanceledException`, so it is never confused with a user-initiated cancellation. |
+| `WebPageFetchNetworkException` | No response could be obtained on any attempt (DNS failure, connection refused, TLS error). Wraps the final `HttpRequestException`. |
 | `ResponseTooLargeException` | The response body exceeds `MaxResponseSizeBytes`. |
 | `ContentTypeNotAllowedException` | The server returned a non-`text/html` content type and `AllowNonHtmlContent` is `false`. |
 
 > A true user cancellation (via `CancellationToken`) still propagates as `OperationCanceledException`
 > and is never caught or wrapped by the fetcher.
 
-**Example — distinguishing timeouts from cancellations:**
+**Example — distinguishing missing pages, timeouts and cancellations:**
 
 ```csharp
 using DeepSigma.DataAccess.WebSearch.ContentExtraction.Exceptions;
@@ -303,6 +328,11 @@ try
     var page = await fetcher.FetchContentAsync(urlInfo, cancellationToken);
     var content = await extractor.ExtractContentAsync(page, urlInfo, cancellationToken);
 }
+catch (WebPageFetchHttpException ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
+{
+    // The page does not exist — not worth retrying later
+    logger.LogInformation("Page not found: {Url}", ex.Url);
+}
 catch (WebPageFetchTimeoutException ex)
 {
     // All retry attempts timed out — log and skip or enqueue for later
@@ -315,7 +345,7 @@ catch (OperationCanceledException)
 }
 catch (WebPageFetchException ex)
 {
-    // ContentTypeNotAllowedException, ResponseTooLargeException, etc.
+    // Other HTTP errors, network failures, ContentTypeNotAllowedException, ResponseTooLargeException, ...
     logger.LogWarning(ex, "Fetch failed for {Url}: {Message}", ex.Url, ex.Message);
 }
 ```

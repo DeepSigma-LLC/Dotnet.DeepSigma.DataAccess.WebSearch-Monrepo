@@ -11,13 +11,99 @@ This package is the glue layer. The actual URL retrieval, HTML fetching, and con
 
 ## Table of Contents
 
+- [Getting Started](#getting-started)
+  - [Prerequisites](#prerequisites)
+  - [Installation](#installation)
+  - [Quick Start](#quick-start)
 - [How It Fits Together](#how-it-fits-together)
-- [Installation](#installation)
-- [Quick Start](#quick-start)
 - [API Reference](#api-reference)
 - [Error Handling](#error-handling)
 - [Running SearXNG Locally](#running-searxng-locally)
 - [License](#license)
+
+---
+
+## Getting Started
+
+### Prerequisites
+
+- **.NET 11 SDK**
+- **A SearXNG instance with JSON output enabled.** The quick start uses the default `UrlRetriever` implementation, which queries SearXNG. If you don't have one, clone the repo and run `docker compose up -d` from its root — see [Running SearXNG Locally](#running-searxng-locally).
+
+Just want to see it work? The [demo app](https://github.com/DeepSigma-LLC/Dotnet.DeepSigma.DataAccess.WebSearch-Monrepo/tree/main/src/DeepSigma.DataAccess.WebSearch.DemoApp) runs this whole pipeline from the command line.
+
+### Installation
+
+```shell
+dotnet add package DeepSigma.DataAccess.WebSearch.Client
+dotnet add package DeepSigma.DataAccess.WebSearch.UrlRetriever
+dotnet add package DeepSigma.DataAccess.WebSearch.ContentExtraction
+```
+
+`Client` depends only on `Abstraction` (pulled in automatically). `UrlRetriever` and `ContentExtraction` are the default implementations used below — swap either for your own implementation of the same interfaces.
+
+### Quick Start
+
+A complete console app (`Program.cs`):
+
+```csharp
+using DeepSigma.DataAccess.WebSearch.Abstraction.Model;
+using DeepSigma.DataAccess.WebSearch.Client;
+using DeepSigma.DataAccess.WebSearch.ContentExtraction.Extensions;
+using DeepSigma.DataAccess.WebSearch.UrlRetriever;
+using DeepSigma.DataAccess.WebSearch.UrlRetriever.Models;
+using Microsoft.Extensions.DependencyInjection;
+
+var services = new ServiceCollection();
+
+// WebSearchClient logs through ILogger. Add a provider (e.g. AddConsole() from the
+// Microsoft.Extensions.Logging.Console package) to see the log output.
+services.AddLogging();
+
+// 1. URL retriever: SearXNG (from the UrlRetriever package).
+services.AddSearxngClient(new SearxngOptions
+{
+    BaseUri   = new Uri("http://localhost:8080"),
+    Timeout   = TimeSpan.FromSeconds(10),
+    UserAgent = "MyApp/1.0"
+});
+
+// 2. HTML fetcher + content extractor (from the ContentExtraction package).
+services.AddWebPageDataExtraction();
+
+// 3. The orchestrator.
+services.AddWebSearchClient<SearchRequestOptions>();
+
+await using var provider = services.BuildServiceProvider();
+var client = provider.GetRequiredService<WebSearchClient<SearchRequestOptions>>();
+
+// All options are optional; omitted values fall back to the SearXNG instance defaults.
+var searchOptions = new SearchRequestOptions(Language: "en");
+
+List<ResponseExtractedContent>? results =
+    await client.SearchAndExtract("climate change research", searchOptions);
+
+if (results is null)
+{
+    Console.WriteLine("The search step failed — is SearXNG running at http://localhost:8080?");
+    return;
+}
+
+foreach (var r in results)
+{
+    if (r.Error)
+    {
+        Console.WriteLine($"[failed] {r.SourceUrlRetrival.Url}: {string.Join("; ", r.ErrorMessage ?? [])}");
+        continue;
+    }
+
+    Console.WriteLine($"{r.Title} — {r.SourceUrlRetrival.Url}");
+    Console.WriteLine(r.MainText[..Math.Min(r.MainText.Length, 300)]);
+    Console.WriteLine();
+}
+```
+
+Run it with `dotnet run`. You should see a title, URL and the start of the extracted text for each result (typically about 10). If you get no results, see [Troubleshooting](https://github.com/DeepSigma-LLC/Dotnet.DeepSigma.DataAccess.WebSearch-Monrepo#troubleshooting).
 
 ---
 
@@ -28,7 +114,7 @@ This package ships a single public class, `WebSearchClient<TSearchOptions>`, tha
 | Dependency | Package | Responsibility |
 |---|---|---|
 | `IUrlRetriever<TSearchOptions>` | `DeepSigma.DataAccess.WebSearch.UrlRetriever` | Sends the query to a search backend and returns result URLs |
-| `IHtmlRetriever` | `DeepSigma.DataAccess.WebSearch.UrlRetriever` | Fetches raw HTML for a given URL |
+| `IHtmlRetriever` | `DeepSigma.DataAccess.WebSearch.ContentExtraction` | Fetches raw HTML for a given URL |
 | `IContentExtractor` | `DeepSigma.DataAccess.WebSearch.ContentExtraction` | Parses HTML and extracts structured content |
 
 Interfaces and domain models (`ResponseUrlRetrival`, `ResponseHtmlContent`, `ResponseExtractedContent`) live in `DeepSigma.DataAccess.WebSearch.Abstraction`.
@@ -58,71 +144,6 @@ flowchart LR
 3. Each URL is fetched via `IHtmlRetriever` in parallel, throttled by a `SemaphoreSlim` (default: 8 concurrent requests).
 4. Each HTML document is parsed by `IContentExtractor` into a `ResponseExtractedContent`.
 5. Results are aggregated and returned; per-URL failures produce a `ResponseExtractedContent` with `Error = true`.
-
----
-
-## Installation
-
-```shell
-dotnet add package DeepSigma.DataAccess.WebSearch.Client
-dotnet add package DeepSigma.DataAccess.WebSearch.UrlRetriever
-dotnet add package DeepSigma.DataAccess.WebSearch.ContentExtraction
-```
-
-`Client` depends only on `Abstraction` (pulled in automatically). `UrlRetriever` and `ContentExtraction` are the default implementations used in the quick start below — swap either for your own implementation of the same interfaces.
-
----
-
-## Quick Start
-
-```csharp
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
-using DeepSigma.DataAccess.WebSearch.Client;
-using DeepSigma.DataAccess.WebSearch.UrlRetriever;
-using DeepSigma.DataAccess.WebSearch.UrlRetriever.Models;
-using DeepSigma.DataAccess.WebSearch.Abstraction.Model;
-using DeepSigma.DataAccess.WebSearch.ContentExtraction.Extensions;
-
-var services = new ServiceCollection();
-
-services.AddLogging(b => b.AddConsole());
-
-// Register the SearXNG-backed URL retriever (from UrlRetriever package).
-services.AddSearxngClient(new SearxngOptions
-{
-    BaseUri   = new Uri("http://localhost:8080"),
-    Timeout   = TimeSpan.FromSeconds(10),
-    UserAgent = "MyApp/1.0"
-});
-
-// Register the content extractor (from ContentExtraction package).
-services.AddWebPageDataExtraction();
-
-// Register the orchestrator.
-services.AddWebSearchClient<SearchRequestOptions>();
-
-await using var provider = services.BuildServiceProvider();
-var client = provider.GetRequiredService<WebSearchClient<SearchRequestOptions>>();
-
-var searchOptions = new SearchRequestOptions
-{
-    Engines   = ["google"],
-    Language  = "en",
-    TimeRange = "week"
-};
-
-List<ResponseExtractedContent>? results =
-    await client.SearchAndExtract("climate change research", searchOptions);
-
-foreach (var r in results ?? [])
-{
-    Console.WriteLine($"{r.Title} ({r.PublishedAt}) — {r.Byline}");
-    Console.WriteLine(r.MainText);
-}
-```
-
-See [Program.cs](https://github.com/DeepSigma-LLC/Dotnet.DeepSigma.DataAccess.WebSearch-Monrepo/blob/main/src/DeepSigma.DataAccess.WebSearch.DemoApp/Program.cs) for the full runnable demo.
 
 ---
 
@@ -202,7 +223,7 @@ The default SearXNG Docker image ships with JSON format **disabled**, which caus
 docker compose up -d
 ```
 
-This exposes SearXNG at `http://localhost:8080` with `json` added to `search.formats`, matching the `BaseUri` in the quick-start example.
+This exposes SearXNG at `http://localhost:8080` with `json` added to `search.formats` and the Bing engine enabled, matching the `BaseUri` in the quick-start example. Public engines sometimes block automated traffic (CAPTCHAs, rate limits); if searches start returning nothing, see [Troubleshooting](https://github.com/DeepSigma-LLC/Dotnet.DeepSigma.DataAccess.WebSearch-Monrepo#troubleshooting).
 
 ### SearXNG Running in Docker
 
