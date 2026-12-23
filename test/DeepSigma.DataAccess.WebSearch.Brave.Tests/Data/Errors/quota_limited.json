@@ -1,0 +1,11 @@
+{
+  "type": "ErrorResponse",
+  "time": 1766480000,
+  "error": {
+    "id": "2a0e5e5f-0000-4000-8000-000000000003",
+    "status": 429,
+    "code": "QUOTA_LIMITED",
+    "detail": "Request quota limit exceeded for plan.",
+    "meta": { "plan": "Search", "quota_limit": 2000, "quota_current": 2000, "component": "rate_limiter" }
+  }
+}

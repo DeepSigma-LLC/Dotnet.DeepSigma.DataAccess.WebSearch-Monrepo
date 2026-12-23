@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\DeepSigma.DataAccess.WebSearch.Brave\DeepSigma.DataAccess.WebSearch.Brave.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="Data\**\*.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

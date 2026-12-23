@@ -1,0 +1,9 @@
+{
+  "type": "suggest",
+  "query": { "original": "hello" },
+  "results": [
+    { "query": "hello world", "type": "query" },
+    { "query": "hello kitty", "type": "entity", "is_entity": true, "title": "Hello Kitty", "description": "Fictional character", "img": "https://imgs.search.brave.com/hello-kitty.png" },
+    { "query": "hello fresh" }
+  ]
+}

@@ -1,0 +1,32 @@
+{
+  "type": "images",
+  "query": { "original": "golden gate bridge", "spellcheck_off": false, "show_strict_warning": false },
+  "extra": { "might_be_offensive": false },
+  "results": [
+    {
+      "type": "image_result",
+      "title": "Golden Gate Bridge - Wikipedia",
+      "url": "https://en.wikipedia.org/wiki/Golden_Gate_Bridge",
+      "source": "en.wikipedia.org",
+      "page_fetched": "2026-12-10T14:22:05Z",
+      "thumbnail": { "src": "https://imgs.search.brave.com/thumb-ggb.jpg", "width": 500, "height": 333 },
+      "properties": {
+        "url": "https://upload.wikimedia.org/golden_gate_bridge.jpg",
+        "placeholder": "https://imgs.search.brave.com/placeholder-ggb.jpg",
+        "width": 4000,
+        "height": 2667
+      },
+      "meta_url": { "scheme": "https", "netloc": "en.wikipedia.org", "hostname": "en.wikipedia.org", "favicon": "https://imgs.search.brave.com/favicon-wiki.png", "path": "› wiki › Golden_Gate_Bridge" },
+      "confidence": "high"
+    },
+    {
+      "type": "image_result",
+      "title": "Fog over the bridge",
+      "url": "https://photos.example.com/fog-bridge",
+      "source": "photos.example.com",
+      "thumbnail": { "src": "https://imgs.search.brave.com/thumb-fog.jpg", "width": 500, "height": 281 },
+      "properties": { "url": "https://photos.example.com/fog-bridge.jpg", "width": 1920, "height": 1080 },
+      "confidence": "medium"
+    }
+  ]
+}

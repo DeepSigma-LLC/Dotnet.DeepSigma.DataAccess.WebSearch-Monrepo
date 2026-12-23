@@ -1,0 +1,12 @@
+{
+  "id": "2a0e5e5f-0000-4000-8000-000000000001",
+  "time": 1766480000,
+  "type": "ErrorResponse",
+  "error": {
+    "id": "2a0e5e5f-0000-4000-8000-000000000001",
+    "status": 422,
+    "code": "SUBSCRIPTION_TOKEN_INVALID",
+    "detail": "The provided subscription token is invalid.",
+    "meta": { "component": "authentication" }
+  }
+}

@@ -1,0 +1,146 @@
+{
+  "type": "search",
+  "query": {
+    "original": "brave search",
+    "show_strict_warning": false,
+    "is_navigational": true,
+    "is_news_breaking": false,
+    "spellcheck_off": true,
+    "country": "us",
+    "bad_results": false,
+    "should_fallback": false,
+    "postal_code": "",
+    "city": "",
+    "header_country": "",
+    "more_results_available": true,
+    "state": "",
+    "language": { "main": "en" }
+  },
+  "mixed": {
+    "type": "mixed",
+    "main": [
+      { "type": "web", "index": 0, "all": false },
+      { "type": "web", "index": 1, "all": false },
+      { "type": "news", "all": true }
+    ],
+    "top": [],
+    "side": []
+  },
+  "news": {
+    "type": "news",
+    "results": [
+      {
+        "title": "Brave Search adds new features",
+        "url": "https://news.example.com/brave-search-features",
+        "is_source_local": false,
+        "is_source_both": false,
+        "description": "Brave Search announced new features for developers.",
+        "page_age": "2026-12-20T09:15:00",
+        "family_friendly": true,
+        "meta_url": {
+          "scheme": "https",
+          "netloc": "news.example.com",
+          "hostname": "news.example.com",
+          "favicon": "https://imgs.search.brave.com/favicon-news.png",
+          "path": "› brave-search-features"
+        },
+        "breaking": false,
+        "is_live": false,
+        "thumbnail": { "src": "https://imgs.search.brave.com/thumb-news.jpg", "original": "https://news.example.com/img.jpg" },
+        "age": "3 days ago"
+      }
+    ],
+    "mutated_by_goggles": false
+  },
+  "videos": {
+    "type": "videos",
+    "results": [
+      {
+        "type": "video_result",
+        "url": "https://www.youtube.com/watch?v=example",
+        "title": "What is Brave Search?",
+        "description": "An overview of Brave Search.",
+        "age": "May 2, 2025",
+        "page_age": "2025-05-02T00:00:00",
+        "video": { "duration": "04:12", "views": "1,234", "creator": "Brave", "publisher": "YouTube" },
+        "meta_url": {
+          "scheme": "https",
+          "netloc": "youtube.com",
+          "hostname": "www.youtube.com",
+          "favicon": "https://imgs.search.brave.com/favicon-yt.png",
+          "path": "› watch"
+        },
+        "thumbnail": { "src": "https://imgs.search.brave.com/thumb-yt.jpg", "original": "https://i.ytimg.com/vi/example/hqdefault.jpg" }
+      }
+    ],
+    "mutated_by_goggles": false
+  },
+  "web": {
+    "type": "search",
+    "results": [
+      {
+        "title": "Brave Search",
+        "url": "https://search.brave.com/",
+        "is_source_local": false,
+        "is_source_both": false,
+        "description": "Search the web privately. Brave Search is an independent search engine.",
+        "page_age": "2026-11-30T12:00:00",
+        "profile": {
+          "name": "Brave",
+          "url": "https://search.brave.com/",
+          "long_name": "search.brave.com",
+          "img": "https://imgs.search.brave.com/profile-brave.png"
+        },
+        "language": "en",
+        "family_friendly": true,
+        "type": "search_result",
+        "subtype": "generic",
+        "is_live": false,
+        "meta_url": {
+          "scheme": "https",
+          "netloc": "search.brave.com",
+          "hostname": "search.brave.com",
+          "favicon": "https://imgs.search.brave.com/favicon-brave.png",
+          "path": ""
+        },
+        "thumbnail": {
+          "src": "https://imgs.search.brave.com/thumb-brave.jpg",
+          "original": "https://search.brave.com/og.png",
+          "logo": false
+        },
+        "age": "November 30, 2026",
+        "extra_snippets": [
+          "Brave Search does not track you.",
+          "Brave Search runs on its own index."
+        ]
+      },
+      {
+        "title": "Brave Search API",
+        "url": "https://brave.com/search/api/",
+        "is_source_local": false,
+        "is_source_both": false,
+        "description": "Power your search and AI apps with the Brave Search API.",
+        "profile": {
+          "name": "Brave",
+          "url": "https://brave.com/search/api/",
+          "long_name": "brave.com",
+          "img": "https://imgs.search.brave.com/profile-brave.png"
+        },
+        "language": "en",
+        "family_friendly": true,
+        "type": "search_result",
+        "subtype": "generic",
+        "is_live": false,
+        "meta_url": {
+          "scheme": "https",
+          "netloc": "brave.com",
+          "hostname": "brave.com",
+          "favicon": "https://imgs.search.brave.com/favicon-brave.png",
+          "path": "› search › api"
+        },
+        "age": "2 weeks ago"
+      }
+    ],
+    "family_friendly": true
+  }
+}

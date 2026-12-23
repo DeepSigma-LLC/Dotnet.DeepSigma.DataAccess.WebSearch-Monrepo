@@ -13,6 +13,7 @@
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/DeepSigma.DataAccess.WebSearch.Abstraction/DeepSigma.DataAccess.WebSearch.Abstraction.csproj" />
+    <Project Path="src/DeepSigma.DataAccess.WebSearch.Brave/DeepSigma.DataAccess.WebSearch.Brave.csproj" />
     <Project Path="src/DeepSigma.DataAccess.WebSearch.Client/DeepSigma.DataAccess.WebSearch.Client.csproj" />
     <Project Path="src/DeepSigma.DataAccess.WebSearch.ContentExtraction/DeepSigma.DataAccess.WebSearch.ContentExtraction.csproj" />
     <Project Path="src/DeepSigma.DataAccess.WebSearch.DemoApp/DeepSigma.DataAccess.WebSearch.DemoApp.csproj" />
@@ -20,6 +21,7 @@
   </Folder>
   <Folder Name="/test/">
     <Project Path="test/DeepSigma.DataAccess.WebSearch.Abstraction.Tests/DeepSigma.DataAccess.WebSearch.Abstraction.Tests.csproj" />
+    <Project Path="test/DeepSigma.DataAccess.WebSearch.Brave.Tests/DeepSigma.DataAccess.WebSearch.Brave.Tests.csproj" />
     <Project Path="test/DeepSigma.DataAccess.WebSearch.Client.Tests/DeepSigma.DataAccess.WebSearch.Client.Tests.csproj" />
     <Project Path="test/DeepSigma.DataAccess.WebSearch.ContentExtraction.Tests/DeepSigma.DataAccess.WebSearch.ContentExtraction.Tests.csproj" />
     <Project Path="test/DeepSigma.DataAccess.WebSearch.Searxng.Tests/DeepSigma.DataAccess.WebSearch.Searxng.Tests.csproj" />

@@ -1,0 +1,36 @@
+{
+  "type": "videos",
+  "query": { "original": "how to bake bread", "spellcheck_off": false, "show_strict_warning": false },
+  "extra": { "might_be_offensive": false },
+  "results": [
+    {
+      "type": "video_result",
+      "url": "https://www.youtube.com/watch?v=bread1",
+      "title": "Easy homemade bread",
+      "description": "Bake bread at home with four ingredients.",
+      "age": "2 years ago",
+      "page_age": "2024-10-01T00:00:00",
+      "page_fetched": "2026-12-01T08:00:00Z",
+      "video": {
+        "duration": "12:34",
+        "views": 1523000,
+        "creator": "Home Baker",
+        "publisher": "YouTube",
+        "requires_subscription": false,
+        "tags": ["bread", "baking"]
+      },
+      "meta_url": { "scheme": "https", "netloc": "youtube.com", "hostname": "www.youtube.com", "favicon": "https://imgs.search.brave.com/favicon-yt.png", "path": "› watch" },
+      "thumbnail": { "src": "https://imgs.search.brave.com/thumb-bread1.jpg", "original": "https://i.ytimg.com/vi/bread1/hqdefault.jpg" }
+    },
+    {
+      "type": "video_result",
+      "url": "https://vimeo.com/123456",
+      "title": "Sourdough basics",
+      "description": "Start a sourdough starter.",
+      "age": "3 months ago",
+      "video": { "duration": "08:02", "views": "87,410", "creator": "Bread Lab", "publisher": "Vimeo" },
+      "meta_url": { "scheme": "https", "netloc": "vimeo.com", "hostname": "vimeo.com", "favicon": "https://imgs.search.brave.com/favicon-vimeo.png", "path": "› 123456" },
+      "thumbnail": { "src": "https://imgs.search.brave.com/thumb-bread2.jpg" }
+    }
+  ]
+}

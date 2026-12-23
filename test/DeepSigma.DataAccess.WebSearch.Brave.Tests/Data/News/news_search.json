@@ -1,0 +1,35 @@
+{
+  "type": "news",
+  "query": { "original": "space exploration", "spellcheck_off": false, "show_strict_warning": false },
+  "results": [
+    {
+      "type": "news_result",
+      "title": "New probe launches toward Jupiter",
+      "url": "https://news.example.org/probe-jupiter",
+      "description": "A new probe has launched on a six-year journey to Jupiter.",
+      "age": "5 hours ago",
+      "page_age": "2026-12-23T04:00:00",
+      "breaking": true,
+      "is_live": false,
+      "meta_url": {
+        "scheme": "https",
+        "netloc": "news.example.org",
+        "hostname": "news.example.org",
+        "favicon": "https://imgs.search.brave.com/favicon-org.png",
+        "path": "› probe-jupiter"
+      },
+      "thumbnail": { "src": "https://imgs.search.brave.com/thumb-probe.jpg", "original": "https://news.example.org/probe.jpg" },
+      "extra_snippets": ["The launch window opened at dawn."]
+    },
+    {
+      "type": "news_result",
+      "title": "Space station crew returns",
+      "url": "https://news.example.net/crew-returns",
+      "description": "The crew returned after six months in orbit.",
+      "age": "1 day ago",
+      "page_age": "2026-12-22T10:30:00",
+      "breaking": false,
+      "meta_url": { "scheme": "https", "netloc": "news.example.net", "hostname": "news.example.net", "favicon": "https://imgs.search.brave.com/favicon-net.png", "path": "› crew-returns" }
+    }
+  ]
+}

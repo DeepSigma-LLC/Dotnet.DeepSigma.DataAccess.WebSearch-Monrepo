@@ -1,0 +1,7 @@
+{
+  "type": "spellcheck",
+  "query": { "original": "helo wrld" },
+  "results": [
+    { "query": "hello world" }
+  ]
+}

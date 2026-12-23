@@ -1,0 +1,11 @@
+{
+  "type": "ErrorResponse",
+  "time": 1766480000,
+  "error": {
+    "id": "2a0e5e5f-0000-4000-8000-000000000002",
+    "status": 429,
+    "code": "RATE_LIMITED",
+    "detail": "Request rate limit exceeded for plan.",
+    "meta": { "plan": "Search", "rate_limit": 50, "rate_current": 51, "quota_limit": 0, "quota_current": 100, "component": "rate_limiter" }
+  }
+}
