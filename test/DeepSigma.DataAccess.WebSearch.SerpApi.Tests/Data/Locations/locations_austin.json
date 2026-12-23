@@ -1,0 +1,34 @@
+[
+  {
+    "id": "585069bdee19ad271e9bc072",
+    "google_id": 200635,
+    "google_parent_id": 21176,
+    "name": "Austin, TX",
+    "canonical_name": "Austin, TX,Texas,United States",
+    "country_code": "US",
+    "target_type": "DMA Region",
+    "reach": 5560000,
+    "gps": [-97.7430608, 30.267153]
+  },
+  {
+    "id": "585069b0ee19ad271e9bb2d3",
+    "google_id": 1026201,
+    "google_parent_id": 21176,
+    "name": "Austin",
+    "canonical_name": "Austin,Texas,United States",
+    "country_code": "US",
+    "target_type": "City",
+    "reach": 4720000,
+    "gps": [-97.7430608, 30.267153]
+  },
+  {
+    "id": "585069b6ee19ad271e9bb91a",
+    "google_id": 1015874,
+    "google_parent_id": 21152,
+    "name": "Austin",
+    "canonical_name": "Austin,Minnesota,United States",
+    "country_code": "US",
+    "target_type": "City",
+    "reach": 61000
+  }
+]

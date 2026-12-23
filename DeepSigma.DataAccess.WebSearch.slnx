@@ -17,11 +17,13 @@
     <Project Path="src/DeepSigma.DataAccess.WebSearch.ContentExtraction/DeepSigma.DataAccess.WebSearch.ContentExtraction.csproj" />
     <Project Path="src/DeepSigma.DataAccess.WebSearch.DemoApp/DeepSigma.DataAccess.WebSearch.DemoApp.csproj" />
     <Project Path="src/DeepSigma.DataAccess.WebSearch.Searxng/DeepSigma.DataAccess.WebSearch.Searxng.csproj" />
+    <Project Path="src/DeepSigma.DataAccess.WebSearch.SerpApi/DeepSigma.DataAccess.WebSearch.SerpApi.csproj" />
   </Folder>
   <Folder Name="/test/">
     <Project Path="test/DeepSigma.DataAccess.WebSearch.Abstraction.Tests/DeepSigma.DataAccess.WebSearch.Abstraction.Tests.csproj" />
     <Project Path="test/DeepSigma.DataAccess.WebSearch.Client.Tests/DeepSigma.DataAccess.WebSearch.Client.Tests.csproj" />
     <Project Path="test/DeepSigma.DataAccess.WebSearch.ContentExtraction.Tests/DeepSigma.DataAccess.WebSearch.ContentExtraction.Tests.csproj" />
     <Project Path="test/DeepSigma.DataAccess.WebSearch.Searxng.Tests/DeepSigma.DataAccess.WebSearch.Searxng.Tests.csproj" />
+    <Project Path="test/DeepSigma.DataAccess.WebSearch.SerpApi.Tests/DeepSigma.DataAccess.WebSearch.SerpApi.Tests.csproj" />
   </Folder>
 </Solution>

@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <Version>1.0.0</Version>
+    <Description>Typed .NET client for SerpApi (serpapi.com): Google and other search engines, the Account API and the Locations API, plus an IWebSearchProvider adapter so SerpApi can be swapped with other DeepSigma web search providers.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="DeepSigma.DataAccess.Web" />
+    <PackageReference Include="Microsoft.Extensions.Http" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\DeepSigma.DataAccess.WebSearch.Abstraction\DeepSigma.DataAccess.WebSearch.Abstraction.csproj" />
+  </ItemGroup>
+
+</Project>

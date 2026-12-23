@@ -1,0 +1,140 @@
+{
+  "search_metadata": {
+    "id": "64c148d35119a60ab1e00cc9",
+    "status": "Success",
+    "json_endpoint": "https://serpapi.com/searches/a15e1b92727f292c/64c148d35119a60ab1e00cc9.json",
+    "created_at": "2023-07-26 16:24:51 UTC",
+    "processed_at": "2023-07-26 16:24:51 UTC",
+    "google_url": "https://www.google.com/search?q=Coffee&oq=Coffee&hl=en&gl=us&sourceid=chrome&ie=UTF-8",
+    "raw_html_file": "https://serpapi.com/searches/a15e1b92727f292c/64c148d35119a60ab1e00cc9.html",
+    "total_time_taken": 1.55
+  },
+  "search_parameters": {
+    "engine": "google",
+    "q": "Coffee",
+    "location_requested": "Austin, Texas, United States",
+    "location_used": "Austin,Texas,United States",
+    "google_domain": "google.com",
+    "hl": "en",
+    "gl": "us",
+    "device": "desktop"
+  },
+  "search_information": {
+    "organic_results_state": "Results for exact spelling",
+    "query_displayed": "Coffee",
+    "total_results": 2470000000,
+    "time_taken_displayed": 0.57
+  },
+  "answer_box": {
+    "type": "organic_result",
+    "title": "Coffee - Wikipedia",
+    "link": "https://en.wikipedia.org/wiki/Coffee",
+    "displayed_link": "https://en.wikipedia.org › wiki › Coffee",
+    "snippet": "Coffee is a beverage brewed from roasted coffee beans.",
+    "snippet_highlighted_words": ["roasted coffee beans"]
+  },
+  "knowledge_graph": {
+    "title": "Coffee",
+    "type": "Drink",
+    "entity_type": "drinks",
+    "kgmid": "/m/02vqfm",
+    "knowledge_graph_search_link": "https://www.google.com/search?kgmid=/m/02vqfm&hl=en-US&q=Coffee",
+    "serpapi_knowledge_graph_search_link": "https://serpapi.com/search.json?device=desktop&engine=google&gl=us&google_domain=google.com&hl=en-US&kgmid=%2Fm%2F02vqfm&q=Coffee",
+    "description": "Coffee is a beverage prepared from roasted coffee beans. Darkly colored, bitter, and slightly acidic, coffee has a stimulating effect on humans, primarily due to its caffeine content.",
+    "source": {
+      "name": "Wikipedia",
+      "link": "https://en.wikipedia.org/wiki/Coffee"
+    },
+    "region_of_origin": "Horn of Africa and Southwest Asia",
+    "color": "Black, dark brown, light brown, beige"
+  },
+  "related_questions": [
+    {
+      "question": "Is coffee good for health?",
+      "type": "featured_snippet",
+      "snippet": "Coffee drinkers, compared to nondrinkers, are less likely to have type 2 diabetes, Parkinson's disease and dementia, including Alzheimer's disease.",
+      "title": "9 Reasons Why (the Right Amount of) Coffee Is Good for You",
+      "link": "https://www.hopkinsmedicine.org/health/wellness-and-prevention/9-reasons-why-the-right-amount-of-coffee-is-good-for-you",
+      "displayed_link": "https://www.hopkinsmedicine.org › health › wellness-and-prevention",
+      "next_page_token": "eyJvbnMiOiIxMDA0MSIsImZjIjoiRXFFQkNtSkJTMHMyT0doMyJ9",
+      "serpapi_link": "https://serpapi.com/search.json?device=desktop&engine=google_related_questions&google_domain=google.com&next_page_token=eyJvbnMiOiIxMDA0MSIsImZjIjoiRXFFQkNtSkJTMHMyT0doMyJ9"
+    },
+    {
+      "question": "What are the 4 types of coffee?",
+      "type": "featured_snippet",
+      "snippet": "The four main coffee types are Arabica, Robusta, Excelsa, and Liberica.",
+      "title": "The 4 Types of Coffee Beans",
+      "link": "https://www.javapresse.com/blogs/buying-coffee/beginners-guide-four-types-coffee",
+      "date": "Jan 16, 2023"
+    }
+  ],
+  "organic_results": [
+    {
+      "position": 1,
+      "title": "Coffee - Wikipedia",
+      "link": "https://en.wikipedia.org/wiki/Coffee",
+      "redirect_link": "https://www.google.com/url?sa=t&source=web&rct=j&url=https://en.wikipedia.org/wiki/Coffee",
+      "displayed_link": "https://en.wikipedia.org › wiki › Coffee",
+      "favicon": "https://serpapi.com/searches/64c148d35119a60ab1e00cc9/images/favicon1.png",
+      "snippet": "Coffee is a beverage prepared from roasted coffee beans. Darkly colored, bitter, and slightly acidic, coffee has a stimulating effect on humans.",
+      "snippet_highlighted_words": ["Coffee", "coffee", "coffee"],
+      "sitelinks": {
+        "inline": [
+          { "title": "History", "link": "https://en.wikipedia.org/wiki/History_of_coffee" },
+          { "title": "Coffee bean", "link": "https://en.wikipedia.org/wiki/Coffee_bean" }
+        ]
+      },
+      "rich_snippet": {
+        "bottom": {
+          "extensions": ["Region of origin: Horn of Africa and Southwest Asia"],
+          "detected_extensions": {}
+        }
+      },
+      "about_this_result": {
+        "source": {
+          "description": "Wikipedia is a free content, multilingual online encyclopedia written and maintained by a community of volunteers.",
+          "security": "secure"
+        }
+      },
+      "cached_page_link": "https://webcache.googleusercontent.com/search?q=cache:U6oJMnF-eeUJ:https://en.wikipedia.org/wiki/Coffee",
+      "related_pages_link": "https://www.google.com/search?q=related:https://en.wikipedia.org/wiki/Coffee+Coffee",
+      "source": "Wikipedia"
+    },
+    {
+      "position": 2,
+      "title": "The Coffee Bean & Tea Leaf | CBTL",
+      "link": "https://www.coffeebean.com/",
+      "displayed_link": "https://www.coffeebean.com",
+      "date": "Mar 3, 2023",
+      "snippet": "Born and brewed in Southern California since 1963, The Coffee Bean & Tea Leaf® is passionate about connecting loyal customers with carefully handcrafted coffee and tea.",
+      "snippet_highlighted_words": ["Coffee"],
+      "source": "The Coffee Bean & Tea Leaf"
+    },
+    {
+      "position": 3,
+      "title": "9 Reasons Why (the Right Amount of) Coffee Is Good for You",
+      "link": "https://www.hopkinsmedicine.org/health/wellness-and-prevention/9-reasons-why-the-right-amount-of-coffee-is-good-for-you",
+      "displayed_link": "https://www.hopkinsmedicine.org › health › wellness-and-prevention",
+      "date": "3 days ago",
+      "snippet": "Coffee drinkers, compared to nondrinkers, are less likely to have type 2 diabetes.",
+      "source": "Johns Hopkins Medicine"
+    }
+  ],
+  "pagination": {
+    "current": 1,
+    "next": "https://www.google.com/search?q=Coffee&oq=Coffee&hl=en&gl=us&start=10&sa=N",
+    "other_pages": {
+      "2": "https://www.google.com/search?q=Coffee&oq=Coffee&hl=en&gl=us&start=10&sa=N",
+      "3": "https://www.google.com/search?q=Coffee&oq=Coffee&hl=en&gl=us&start=20&sa=N"
+    }
+  },
+  "serpapi_pagination": {
+    "current": 1,
+    "next_link": "https://serpapi.com/search.json?device=desktop&engine=google&gl=us&google_domain=google.com&hl=en&q=Coffee&start=10",
+    "next": "https://serpapi.com/search.json?device=desktop&engine=google&gl=us&google_domain=google.com&hl=en&q=Coffee&start=10",
+    "other_pages": {
+      "2": "https://serpapi.com/search.json?device=desktop&engine=google&gl=us&google_domain=google.com&hl=en&q=Coffee&start=10",
+      "3": "https://serpapi.com/search.json?device=desktop&engine=google&gl=us&google_domain=google.com&hl=en&q=Coffee&start=20"
+    }
+  }
+}
