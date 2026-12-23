@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\DeepSigma.DataAccess.WebSearch.Tavily\DeepSigma.DataAccess.WebSearch.Tavily.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="Data\**\*.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="Data\**\*.md" CopyToOutputDirectory="Never" />
+  </ItemGroup>
+
+</Project>

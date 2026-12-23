@@ -1,0 +1,28 @@
+{
+  "results": [
+    {
+      "url": "https://example.com/article",
+      "raw_content": "Example extracted article content.",
+      "images": []
+    },
+    {
+      "url": "https://en.wikipedia.org/wiki/Artificial_intelligence",
+      "raw_content": "# Artificial intelligence\n\nArtificial intelligence (AI) is the capability of computational systems to perform tasks typically associated with human intelligence...",
+      "images": [
+        "https://upload.wikimedia.org/wikipedia/commons/a/ai-diagram.png"
+      ],
+      "favicon": "https://en.wikipedia.org/static/favicon/wikipedia.ico"
+    }
+  ],
+  "failed_results": [
+    {
+      "url": "https://example.com/unavailable",
+      "error": "Failed to retrieve content"
+    }
+  ],
+  "response_time": 0.5,
+  "usage": {
+    "credits": 1
+  },
+  "request_id": "123e4567-e89b-12d3-a456-426614174111"
+}

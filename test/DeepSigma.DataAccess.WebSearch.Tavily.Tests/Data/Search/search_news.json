@@ -1,0 +1,27 @@
+{
+  "query": "central bank interest rates",
+  "images": [
+    "https://images.example.test/rates-1.jpg",
+    "https://images.example.test/rates-2.jpg"
+  ],
+  "results": [
+    {
+      "url": "https://www.reuters.com/markets/rates/central-banks-hold-rates-2025-03-11/",
+      "title": "Central banks hold rates steady as inflation cools",
+      "score": 0.92114,
+      "published_date": "Tue, 11 Mar 2025 17:00:00 GMT",
+      "content": "Major central banks kept interest rates unchanged on Tuesday, citing cooling inflation and a resilient labor market.",
+      "raw_content": null
+    },
+    {
+      "url": "https://apnews.com/article/interest-rates-federal-reserve-2025",
+      "title": "Federal Reserve signals patience on rate cuts",
+      "score": 0.87302,
+      "published_date": "Mon, 10 Mar 2025 14:30:00 GMT",
+      "content": "Federal Reserve officials signaled they are in no hurry to cut interest rates further.",
+      "raw_content": null
+    }
+  ],
+  "response_time": 0.94,
+  "request_id": "9b2c41d0-7f3e-4a51-8c66-1d2e3f4a5b6c"
+}

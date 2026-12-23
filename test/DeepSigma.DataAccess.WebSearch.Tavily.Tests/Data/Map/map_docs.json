@@ -1,0 +1,13 @@
+{
+  "base_url": "docs.tavily.com",
+  "results": [
+    "https://docs.tavily.com/welcome",
+    "https://docs.tavily.com/documentation/api-credits",
+    "https://docs.tavily.com/documentation/about"
+  ],
+  "response_time": 1.23,
+  "usage": {
+    "credits": 1
+  },
+  "request_id": "123e4567-e89b-12d3-a456-426614174111"
+}

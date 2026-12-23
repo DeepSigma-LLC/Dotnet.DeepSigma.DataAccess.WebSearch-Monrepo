@@ -1,0 +1,60 @@
+{
+  "query": "Who is Leo Messi?",
+  "answer": "Lionel Messi, born in 1987, is an Argentine footballer widely regarded as one of the greatest players of his generation.",
+  "images": [
+    {
+      "url": "https://images.example.test/messi-1.jpg",
+      "description": "Lionel Messi celebrating a goal for Argentina."
+    },
+    {
+      "url": "https://images.example.test/messi-2.jpg",
+      "description": "Messi holding the World Cup trophy."
+    }
+  ],
+  "results": [
+    {
+      "title": "Lionel Messi Facts | Britannica",
+      "url": "https://www.britannica.com/facts/Lionel-Messi",
+      "content": "Lionel Messi, an Argentine footballer, is widely regarded as one of the greatest football players of his generation. Born in 1987, Messi spent the majority of his career playing for Barcelona.",
+      "score": 0.81025416,
+      "raw_content": "# Lionel Messi\n\nLionel Andrés Messi (born June 24, 1987, Rosario, Argentina) is an Argentine-born football player...",
+      "favicon": "https://britannica.com/favicon.png",
+      "images": [
+        {
+          "url": "https://cdn.britannica.com/messi.jpg",
+          "description": "Portrait of Lionel Messi."
+        }
+      ],
+      "id": "a3f9c2-04"
+    },
+    {
+      "title": "Lionel Messi - Wikipedia",
+      "url": "https://en.wikipedia.org/wiki/Lionel_Messi",
+      "content": "Lionel Andrés \"Leo\" Messi is an Argentine professional footballer who plays as a forward for and captains both Major League Soccer club Inter Miami and the Argentina national team.",
+      "score": 0.7432,
+      "raw_content": "# Lionel Messi\n\nLionel Andrés \"Leo\" Messi (born 24 June 1987) is an Argentine professional footballer...",
+      "favicon": "https://en.wikipedia.org/static/favicon/wikipedia.ico",
+      "images": [],
+      "id": "b81d07-11"
+    },
+    {
+      "title": "Lionel Messi | Inter Miami CF",
+      "url": "https://www.intermiamicf.com/players/lionel-messi",
+      "content": "Lionel Messi joined Inter Miami CF in July 2023 as a Designated Player.",
+      "score": 0.61877,
+      "raw_content": null,
+      "favicon": "https://www.intermiamicf.com/favicon.ico",
+      "images": [],
+      "id": "c5e2aa-27"
+    }
+  ],
+  "auto_parameters": {
+    "topic": "general",
+    "search_depth": "basic"
+  },
+  "response_time": "1.67",
+  "usage": {
+    "credits": 1
+  },
+  "request_id": "123e4567-e89b-12d3-a456-426614174111"
+}

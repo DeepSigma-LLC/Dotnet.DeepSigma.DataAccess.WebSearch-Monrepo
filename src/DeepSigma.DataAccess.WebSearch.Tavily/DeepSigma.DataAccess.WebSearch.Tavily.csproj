@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <Version>1.0.0</Version>
+    <Description>Typed .NET client for the Tavily API (tavily.com), the search API built for AI agents and RAG: Search, Extract, Crawl, Map and Usage, plus an IWebSearchProvider adapter so Tavily can be swapped with other DeepSigma web search providers.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="DeepSigma.DataAccess.Web" />
+    <PackageReference Include="Microsoft.Extensions.Http" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\DeepSigma.DataAccess.WebSearch.Abstraction\DeepSigma.DataAccess.WebSearch.Abstraction.csproj" />
+  </ItemGroup>
+
+</Project>

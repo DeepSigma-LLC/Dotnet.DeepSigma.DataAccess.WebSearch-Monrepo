@@ -1,0 +1,20 @@
+{
+  "base_url": "docs.tavily.com",
+  "results": [
+    {
+      "url": "https://docs.tavily.com/welcome",
+      "raw_content": "# Welcome\n\nTavily is a search engine built specifically for AI agents (LLMs), delivering real-time, accurate, and factual results at speed.",
+      "favicon": "https://mintlify.s3-us-west-1.amazonaws.com/tavilyai/_generated/favicon/apple-touch-icon.png"
+    },
+    {
+      "url": "https://docs.tavily.com/documentation/api-credits",
+      "raw_content": "# Credits & Pricing\n\nTavily operates on a simple, credit-based model.",
+      "favicon": "https://mintlify.s3-us-west-1.amazonaws.com/tavilyai/_generated/favicon/apple-touch-icon.png"
+    }
+  ],
+  "response_time": 1.23,
+  "usage": {
+    "credits": 1
+  },
+  "request_id": "123e4567-e89b-12d3-a456-426614174111"
+}
