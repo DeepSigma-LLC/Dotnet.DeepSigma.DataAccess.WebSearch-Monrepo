@@ -1,0 +1,21 @@
+# Local SearXNG instance shared by every project in this repo
+# (UrlRetriever live tests, Client examples, and the DemoApp).
+#
+# Usage (from the repo root):
+#   docker compose up -d
+#
+# SearXNG will be available at http://localhost:8080.
+# Override the secret with:  SEARXNG_SECRET=<random-string> docker compose up -d
+
+services:
+  searxng:
+    image: searxng/searxng:latest
+    container_name: deepsigma-searxng
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./searxng/settings.yml:/etc/searxng/settings.yml:ro
+    environment:
+      - SEARXNG_BASE_URL=http://localhost:8080/
+      - SEARXNG_SECRET=${SEARXNG_SECRET:-local-dev-only-change-me}
+    restart: unless-stopped

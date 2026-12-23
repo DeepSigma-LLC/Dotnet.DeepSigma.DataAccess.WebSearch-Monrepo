@@ -1,0 +1,27 @@
+<Solution>
+  <Folder Name="/Solution Items/">
+    <File Path=".gitignore" />
+    <File Path="Directory.Build.props" />
+    <File Path="Directory.Packages.props" />
+    <File Path="docker-compose.yml" />
+    <File Path="global.json" />
+    <File Path="nuget.config" />
+    <File Path="README.md" />
+    <File Path="searxng/settings.yml" />
+    <File Path="src/Directory.Build.props" />
+    <File Path="test/Directory.Build.props" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/DeepSigma.DataAccess.WebSearch.Abstraction/DeepSigma.DataAccess.WebSearch.Abstraction.csproj" />
+    <Project Path="src/DeepSigma.DataAccess.WebSearch.Client/DeepSigma.DataAccess.WebSearch.Client.csproj" />
+    <Project Path="src/DeepSigma.DataAccess.WebSearch.ContentExtraction/DeepSigma.DataAccess.WebSearch.ContentExtraction.csproj" />
+    <Project Path="src/DeepSigma.DataAccess.WebSearch.DemoApp/DeepSigma.DataAccess.WebSearch.DemoApp.csproj" />
+    <Project Path="src/DeepSigma.DataAccess.WebSearch.UrlRetriever/DeepSigma.DataAccess.WebSearch.UrlRetriever.csproj" />
+  </Folder>
+  <Folder Name="/test/">
+    <Project Path="test/DeepSigma.DataAccess.WebSearch.Abstraction.Tests/DeepSigma.DataAccess.WebSearch.Abstraction.Tests.csproj" />
+    <Project Path="test/DeepSigma.DataAccess.WebSearch.Client.Tests/DeepSigma.DataAccess.WebSearch.Client.Tests.csproj" />
+    <Project Path="test/DeepSigma.DataAccess.WebSearch.ContentExtraction.Tests/DeepSigma.DataAccess.WebSearch.ContentExtraction.Tests.csproj" />
+    <Project Path="test/DeepSigma.DataAccess.WebSearch.UrlRetriever.Tests/DeepSigma.DataAccess.WebSearch.UrlRetriever.Tests.csproj" />
+  </Folder>
+</Solution>

@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\DeepSigma.DataAccess.WebSearch.Client\DeepSigma.DataAccess.WebSearch.Client.csproj" />
+  </ItemGroup>
+
+</Project>

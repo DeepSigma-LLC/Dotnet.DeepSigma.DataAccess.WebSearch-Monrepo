@@ -1,4 +1,0 @@
-<Solution>
-  <Project Path="../DeepSigma.DataAccess.WebPageDataExtraction.Test/DeepSigma.DataAccess.WebSearch.ContentExtraction.Test.csproj" />
-  <Project Path="DeepSigma.DataAccess.WebSearch.ContentExtraction.csproj" />
-</Solution>

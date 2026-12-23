@@ -1,0 +1,25 @@
+# SearXNG settings for local development, live tests and the demo app.
+# Inherits every default from the SearXNG image and only overrides what this
+# repo needs. Mounted by ../docker-compose.yml.
+#
+# The secret key is NOT set here; docker-compose.yml supplies it through the
+# SEARXNG_SECRET environment variable.
+
+use_default_settings: true
+
+search:
+  # The SearXNG image ships with only "html" enabled, which makes every JSON
+  # API request fail with HTTP 403. UrlRetriever needs "json".
+  formats:
+    - html
+    - json
+
+engines:
+  # Disabled because they are slow, unreliable or frequently error out and add
+  # noise to results/warnings during local testing.
+  - name: ahmia
+    disabled: true
+  - name: torch
+    disabled: true
+  - name: wikidata
+    disabled: true
